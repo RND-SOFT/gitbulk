@@ -59,18 +59,11 @@ prepare:
     paths:
         - .coverage
 
-test:
+units:
   extends: .test
   parallel:
     matrix:
-      - RUBY_VER: 2.6-alpine
-      - RUBY_VER: 3.0-alpine
-      - RUBY_VER: alpine
-    
-# ruby-3.2:
-#   extends: .test
-#   variables:
-#     RUBY_VER: '3.2-alpine'
+      - RUBY_VER: [2.6-alpine, 3.0-alpine, alpine]
 
 
 # build:

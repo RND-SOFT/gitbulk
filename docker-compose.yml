@@ -16,6 +16,7 @@ services:
         - ${BASE_IMG-library/ruby}:${BRANCH_TAG-latest}
         - ${BASE_IMG-library/ruby}:${TAG-builder}
         - ${IMAGE-rnds/gitbulk}:latest
+        - ${IMAGE-rnds/gitbulk}:builder
         - ${IMAGE-rnds/gitbulk}:${COMMIT_SHA-latest}
         - ${IMAGE-rnds/gitbulk}:${BRANCH_TAG-latest}
         - ${IMAGE-rnds/gitbulk}:${TAG-builder}
