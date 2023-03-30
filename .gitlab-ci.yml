@@ -1,7 +1,7 @@
 variables:
   IMAGE: harbor.rnds.pro/rnds/gitbulk
   BASE_IMG: harbor.rnds.pro/dockerhub/library/ruby
-  BASE_TAG: latest
+  BASE_TAG: alpine
   BUILD_TAG: builder
   COMMIT_SHA: $CI_COMMIT_SHORT_SHA
   BASE_BRANCH_TAG: $CI_COMMIT_REF_SLUG
