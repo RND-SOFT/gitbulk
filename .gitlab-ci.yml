@@ -4,7 +4,7 @@ variables:
   BASE_TAG: alpine
   BUILD_TAG: builder
   COMMIT_SHA: $CI_COMMIT_SHORT_SHA
-  BASE_BRANCH_TAG: $CI_COMMIT_REF_SLUG
+  BRANCH_TAG: $CI_COMMIT_REF_SLUG
   DOCKER_IMAGE: harbor.rnds.pro/dockerhub/library/docker:20.10.23-alpine3.17
 
 stages:
@@ -23,12 +23,12 @@ prepare:
   image: ${DOCKER_IMAGE}
   interruptible: true
   variables:
-    BASE_TAG: alpine
-    BASE_IMG: harbor.rnds.pro/dockerhub/library/ruby
     TAG: ${BUILD_TAG}
   script:
     - docker-compose build --force-rm --pull
+    - TAG=${COMMIT_SHA} docker-compose build --force-rm
     - docker-compose push
+    - TAG=${COMMIT_SHA} docker-compose push
 
 # TEST STAGE
 
@@ -38,13 +38,13 @@ prepare:
   variables:
      COMPOSE_PROJECT_NAME: gitbulk_${CI_PIPELINE_ID}_${CI_JOB_ID}
   script:
-    - echo building  ${IMAGE}:${TAG} from ${BASE_IMG}:${BASE_TAG}
-    - export TAG=${RUBY_VER}-base
+    - echo PREPARE
+    - export TAG=${RUBY_VER}-${BRANCH_TAG}-base
     - docker-compose build --force-rm --pull
     - export BASE_IMG=${IMAGE}
     - export BASE_TAG=${TAG}
-    - export TAG=${RUBY_VER}
-    - echo building  ${IMAGE}:${TAG} from ${BASE_IMG}:${BASE_TAG}
+    - echo TEST
+    - export TAG=${RUBY_VER}-${BRANCH_TAG}
     - docker-compose build --force-rm
     - docker-compose up --force-recreate -t 1 --remove-orphans -d
     - docker-compose exec -T builder rspec | tee .coverage
@@ -59,15 +59,18 @@ prepare:
     paths:
         - .coverage
 
-ruby-2.6:
+test:
   extends: .test
-  variables:
-    RUBY_VER: '2.6-alpine'
+  parallel:
+    matrix:
+      - RUBY_VER: 2.6-alpine
+      - RUBY_VER: 3.0-alpine
+      - RUBY_VER: alpine
     
-ruby-3.2:
-  extends: .test
-  variables:
-    RUBY_VER: '3.2-alpine'
+# ruby-3.2:
+#   extends: .test
+#   variables:
+#     RUBY_VER: '3.2-alpine'
 
 
 # build:
