@@ -8,8 +8,8 @@ services:
       context: .
       args:
         BUILDKIT_INLINE_CACHE: 1
-        RUBY_VER: ${BASE_TAG-3-alpine}
         BASE_IMG: ${BASE_IMG-library/ruby}
+        BASE_TAG: ${BASE_TAG-3-alpine}
       cache_from:
         - ${BASE_IMG-library/ruby}:latest
         - ${BASE_IMG-library/ruby}:${TAG-builder}
