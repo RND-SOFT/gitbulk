@@ -15,12 +15,10 @@ RUN mkdir -p /usr/local/etc \
   && echo 'gem: --no-document' > ~/.gemrc
 
 RUN set -ex \
+  && apk add --no-cache curl \
   && curl -L https://github.com/docker/compose/releases/download/1.20.0/docker-compose-`uname -s`-`uname -m` -o /usr/local/bin/docker-compose \
   && chmod +x /usr/local/bin/docker-compose \
   && cp -f /usr/local/bin/docker-compose /usr/bin/docker-compose
-
-#RUN set -ex \
-#  && apk add --no-cache build-base git curl
 
 ADD Gemfile Gemfile.lock *.gemspec /home/app/
 ADD lib/gitbulk/version.rb /home/app/lib/gitbulk/
