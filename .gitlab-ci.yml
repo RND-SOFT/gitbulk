@@ -12,6 +12,12 @@ stages:
   - build
   - deploy
 
+before_script: 
+    - mkdir -p ~/.docker
+    - echo ${DOCKER_AUTH_CONFIG} > ~/.docker/config.json
+
+# PREPARE STAGE
+
 prepare:
   stage: .pre
   image: ${DOCKER_IMAGE}
@@ -24,6 +30,7 @@ prepare:
     - docker-compose build --force-rm --pull
     - docker-compose push
 
+# TEST STAGE
 
 .test:
   image: ${IMAGE}:${BUILD_TAG}
