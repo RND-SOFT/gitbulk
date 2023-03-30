@@ -15,7 +15,7 @@ RUN mkdir -p /usr/local/etc \
   && echo 'gem: --no-document' > ~/.gemrc
 
 RUN set -ex \
-  && apk add --no-cache curl docker-compose
+  && apk add --no-cache curl docker docker-compose
 
 ADD Gemfile Gemfile.lock *.gemspec /home/app/
 ADD lib/gitbulk/version.rb /home/app/lib/gitbulk/
