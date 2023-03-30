@@ -37,14 +37,15 @@ prepare:
   stage: tests
   variables:
      COMPOSE_PROJECT_NAME: gitbulk_${CI_PIPELINE_ID}_${CI_JOB_ID}
-     TAG: ${RUBY_VER}
   script:
     - echo building  ${IMAGE}:${TAG} from ${BASE_IMG}:${BASE_TAG}
+    - export TAG=${RUBY_VER}-base
     - docker-compose build --force-rm --pull
     - export BASE_IMG=${IMAGE}
     - export BASE_TAG=${TAG}
+    - export TAG=${RUBY_VER}
     - echo building  ${IMAGE}:${TAG} from ${BASE_IMG}:${BASE_TAG}
-    - docker-compose build --force-rm --pull
+    - docker-compose build --force-rm
     - docker-compose up --force-recreate -t 1 --remove-orphans -d
     - docker-compose exec -T builder rspec | tee .coverage
     - docker-compose exec -T builder cat rspec.xml > rspec-${CASE}.xml
