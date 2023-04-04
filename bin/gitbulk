@@ -60,6 +60,8 @@ logger = Gitbulk::Util.logger
 
 FileUtils.mkdir_p(File.expand_path(config['workdir']))
 
+$exit_with_error = 0
+
 Dir.chdir(config['workdir']) do |_dir|
   config['repositories'].shuffle.each do |repo|
     git = repo['git']
@@ -71,10 +73,10 @@ Dir.chdir(config['workdir']) do |_dir|
       repo['mirrors'].shuffle.each do |mirror|
         logger.info "Pushing to #{mirror}".colorize(:blue)
 
-        #cmd = "git push --mirror #{mirror}"
+        # cmd = "git push --mirror #{mirror}"
         cmd = "git push --all #{mirror}"
         if @opts[:dryrun]
-          logger.tagged("DRYRUN") { logger.info cmd }
+          logger.tagged('DRYRUN') { logger.info cmd }
         else
           Gitbulk::Util.cmd!(cmd)
         end
@@ -82,7 +84,10 @@ Dir.chdir(config['workdir']) do |_dir|
     end
 
   rescue StandardError => e
+    $exit_with_error = 1
     logger.error "Exception: #{e.inspect}".colorize(:light_red)
   end
 end
+
+exit($exit_with_error)
 
