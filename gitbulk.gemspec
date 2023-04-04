@@ -3,7 +3,7 @@
 require_relative 'lib/gitbulk/version'
 
 Gem::Specification.new 'gitbulk' do |spec|
-  spec.version      = ENV['BUILDVERSION'].to_i > 0 ? "#{Gitbluk::VERSION}.#{ENV['BUILDVERSION'].to_i}" : Gitbulk::VERSION
+  spec.version      = ENV['BUILDVERSION'].to_i > 0 ? "#{Gitbulk::VERSION}.#{ENV['BUILDVERSION'].to_i}" : Gitbulk::VERSION
   spec.authors      = ['Samoilenko Yuri']
   spec.email        = ['kinnalru@gmail.com']
   spec.description  = spec.summary = 'Gitbulk is cli for mirroring many git repositories at once'
