@@ -35,6 +35,7 @@ Gem::Specification.new 'gitbulk' do |spec|
   spec.add_runtime_dependency 'thor'
   spec.add_runtime_dependency 'uri'
   spec.add_runtime_dependency 'yaml'
+  spec.add_runtime_dependency 'fileutils'
   
 end
 

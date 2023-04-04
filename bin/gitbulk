@@ -1,0 +1,88 @@
+#!/usr/bin/env ruby
+
+# cwd = __dir__
+# $root = "#{cwd}/"
+# $: << $root
+
+# lib = File.expand_path('lib', __dir__)
+# $LOAD_PATH.unshift(lib) unless $LOAD_PATH.include?(lib)
+
+
+# require 'rubygems'
+# require 'bundler'
+# require 'bundler/setup'
+# Bundler.require(:default)
+
+require 'optparse'
+require 'yaml'
+require 'fileutils'
+
+require 'gitbulk'
+
+UTIL = File.basename(__FILE__)
+
+Gitbulk::Util.setup
+
+@opts = {
+  dryrun:    ENV.fetch('GITBULK_DRYRUN', 'false').to_bool,
+  config:    ENV.fetch('GITBULK_CONFIG', './gitbulk.yml'),
+  log_level: ENV.fetch('LOG_LEVEL', ::Logger::INFO)
+}
+
+parser = OptionParser.new do |o|
+  o.banner = "Usage: #{UTIL} [options] "
+
+  o.on("--config=#{@opts[:config]}",
+       'ENV[GITBULK_CONFIG]'.ljust(25) + 'Path to configuration file') do |path|
+    @opts[:config] = File.expand_path(path.strip)
+  end
+
+  o.on('--dryrun',
+       'ENV[GITBULK_DRYRUN]'.ljust(25) + 'Dry Run') do
+    @opts[:dryrun] = true
+  end
+
+  o.on('--debug',
+       'ENV[LOG_LEVEL]'.ljust(25) + 'Verbose logs. ENV values: debug, info, warn, error') do
+    @opts[:log_level] = ::Logger::DEBUG
+  end
+end
+parser.parse!
+
+Gitbulk::Util.logger.level = @opts[:log_level]
+
+Gitbulk::Util.logger.debug do
+  "Config: #{JSON.pretty_generate(@opts)}"
+end
+
+config = YAML.load_file(@opts[:config])
+logger = Gitbulk::Util.logger
+
+FileUtils.mkdir_p(File.expand_path(config['workdir']))
+
+Dir.chdir(config['workdir']) do |_dir|
+  config['repositories'].shuffle.each do |repo|
+    git = repo['git']
+
+    logger.info "Mirroring: #{git.inspect}".colorize(:green)
+
+
+    Gitbulk::Util.within_repo(git, logger: logger) do |_name|
+      repo['mirrors'].shuffle.each do |mirror|
+        logger.info "Pushing to #{mirror}".colorize(:blue)
+
+        #cmd = "git push --mirror #{mirror}"
+        cmd = "git push --all #{mirror}"
+        if @opts[:dryrun]
+          logger.tagged("DRYRUN") { logger.info cmd }
+        else
+          Gitbulk::Util.cmd!(cmd)
+        end
+      end
+    end
+
+  rescue StandardError => e
+    logger.error "Exception: #{e.inspect}".colorize(:light_red)
+  end
+end
+

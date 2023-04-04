@@ -2,12 +2,7 @@
 
 source 'https://rubygems.org'
 
-# Specify your gem's dependencies in retag.gemspec
+# Specify your gem's dependencies in gitbulk.gemspec
 gemspec
 
-# gem "rake", "~> 13.0"
-
-# gem "rspec", "~> 3.0"
-
-# gem "rubocop", "~> 1.21"
 

@@ -1,0 +1,7 @@
+workdir: repositories
+repositories:
+  - git: git@br.rnds.pro:ruby/lusnoc.git
+    mirrors:
+      - git@gitflic.ru:rndsoft/lusnoc.git
+      - git@github.com:RND-SOFT/lusnoc.git
+

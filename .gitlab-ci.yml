@@ -66,36 +66,36 @@ units:
       - RUBY_VER: [2.6-alpine, 3.0-alpine, alpine]
 
 
-# build:
-#   image: rnds/ruby:2.5-test
-#   stage: build
-#   variables:
-#     BUILDVERSION: ${CI_PIPELINE_ID}
-#   script:
-#     - bundle install --jobs=3 --path vendor/bundle && bundle package --all
-#     - gem build `ls | grep gemspec` && gem install `ls | grep -e '.gem$'` 
-#   cache:
-#     paths:
-#       - vendor/bundle
-#       - vendor/cache
-#   artifacts:
-#     name: "gem"
-#     paths:
-#       - ./*.gem
-#   only:
-#     - master
+build:
+  image: ${IMAGE}:${BUILD_TAG}
+  stage: build
+  variables:
+    BUILDVERSION: ${CI_PIPELINE_ID}
+  script:
+    - bundle install --jobs=3 --path vendor/bundle && bundle package --all
+    - gem build `ls | grep gemspec` && gem install `ls | grep -e '.gem$'` 
+  cache:
+    paths:
+      - vendor/bundle
+      - vendor/cache
+  artifacts:
+    name: "gem"
+    paths:
+      - ./*.gem
+  only:
+    - master
 
-# pushgem:
-#   image: rnds/ruby:2.5-test
-#   stage: deploy
-#   script:
-#     - mkdir -p ~/.gem
-#     - 'echo ":rubygems_api_key: ${RUBYGEMS_KEY}" > ~/.gem/credentials'
-#     - chmod 600 ~/.gem/credentials
-#     - export GEMFILE=`ls *.gem | tail -n 1`
-#     - gem push $GEMFILE
-#   only:
-#     - master
+pushgem:
+  image: ${IMAGE}:${BUILD_TAG}
+  stage: deploy
+  script:
+    - mkdir -p ~/.gem
+    - 'echo ":rubygems_api_key: ${RUBYGEMS_KEY}" > ~/.gem/credentials'
+    - chmod 600 ~/.gem/credentials
+    - export GEMFILE=`ls *.gem | tail -n 1`
+    - gem push $GEMFILE
+  only:
+    - master
 
 # # badges:
 # #   image: rnds/ruby:2.5-test
