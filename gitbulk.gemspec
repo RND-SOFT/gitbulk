@@ -20,7 +20,7 @@ Gem::Specification.new 'gitbulk' do |spec|
   spec.executables   = spec.files.grep(%r{^bin/gitbulk}) {|f| File.basename(f) }
   spec.require_paths = ['lib']
 
-  spec.add_development_dependency 'bundler', '~> 2.2', '>= 2.2.1'
+  spec.add_development_dependency 'bundler'
   spec.add_development_dependency 'rake'
   spec.add_development_dependency 'rspec'
   spec.add_development_dependency 'rspec_junit_formatter'
@@ -29,7 +29,7 @@ Gem::Specification.new 'gitbulk' do |spec|
   spec.add_development_dependency 'simplecov-console'
   spec.add_development_dependency 'webmock'
   
-  spec.add_runtime_dependency 'activesupport', '~> 6.0'
+  spec.add_runtime_dependency 'activesupport'
   spec.add_runtime_dependency 'colorize'
   spec.add_runtime_dependency 'json'
   spec.add_runtime_dependency 'thor'

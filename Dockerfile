@@ -15,13 +15,13 @@ RUN mkdir -p /usr/local/etc \
   && echo 'gem: --no-document' > ~/.gemrc
 
 RUN set -ex \
-  && apk add --no-cache curl docker docker-compose
+  && apk add --no-cache curl docker docker-compose build-base
 
 ADD Gemfile Gemfile.lock *.gemspec /home/app/
 ADD lib/gitbulk/version.rb /home/app/lib/gitbulk/
 
 RUN set -ex \
-  && gem install bundler && gem update bundler \
+  && gem install bundler \
   && bundle install --jobs=3 \
   && gem cleanup  \
   && rm -rf /tmp/* /var/tmp/* /usr/src/ruby /root/.gem /usr/local/bundle/cache
