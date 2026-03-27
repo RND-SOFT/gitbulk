@@ -72,9 +72,7 @@ build:
   variables:
     BUILDVERSION: ${CI_PIPELINE_ID}
   script:
-    - bundle config set --local path 'vendor/bundle'
-    - bundle install --jobs=3 && bundle package --all
-    - gem build `ls | grep gemspec` && gem install `ls | grep -e '.gem$'` 
+    - gem build `ls | grep gemspec`
   cache:
     paths:
       - vendor/bundle
