@@ -49,6 +49,10 @@ module Gitbulk
         end
       end
 
+      def name_slug(git)
+        git.downcase.gsub(/\W+/, '_')
+      end
+
       def cmd!(cmd, capture: false, logger: $logger)
         $cmdnum ||= 0
         $cmdnum += 1
