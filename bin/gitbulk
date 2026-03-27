@@ -68,7 +68,8 @@ FileUtils.mkdir_p(File.expand_path(config['workdir']))
 
 $exit_with_error = 0
 
-Dir.chdir(config['workdir']) do |_dir|
+Dir.chdir(config['workdir']) do |wd|
+  ENV['GITBULK_REPOS'] = Dir.getwd
   config['repositories'].shuffle.each do |repo|
     git = repo['git']
 
@@ -93,7 +94,7 @@ Dir.chdir(config['workdir']) do |_dir|
           else
             logger.info cmd
             Gitbulk::Util.cmd!(cmd)
-            Dir.chdir("#{syncer_home}/sync-projects/#{name}/sync_repo") do |_dir|
+            Dir.chdir("sync-projects/#{name}/sync_repo") do |_dir|
               Gitbulk::Util.cmd!(allcmd)
               Gitbulk::Util.cmd!(tagscmd)
             end
