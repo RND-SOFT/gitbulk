@@ -10,7 +10,7 @@
 # http://github.com/RailsApps/rails-composer/issues
 #----------------------------------------------------------------------------
 
-/lib/git-repo-sync/
+/lib/git-repo-sync/sync-projects
 /repositories
 /*.gem
 
