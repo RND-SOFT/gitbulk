@@ -84,7 +84,7 @@ Dir.chdir(config['workdir']) do |wd|
       logger.tagged('TWOWAY'.colorize(:red)) do
         repo['mirrors'].shuffle.each do |mirror|
           name = Gitbulk::Util.name_slug(git) + '_' + Gitbulk::Util.name_slug(mirror)
-          cmd = "git_sync_project_folder=#{Gitbulk::Util.name_slug(name)} url_a=#{git} url_b=#{mirror} #{syncer}"
+          cmd = "git_sync_project_folder=#{Gitbulk::Util.name_slug(name)} url_a=#{git} url_b=#{mirror} git-sync.sh"
           fetchtagscmd1 = "git fetch origin_a --tags"
           fetchtagscmd2 = "git fetch origin_b --tags"
           allcmd = "git push origin_b --all"

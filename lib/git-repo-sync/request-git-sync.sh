@@ -1,3 +1,4 @@
+#!/bin/bash
 # it3xl.ru git-repo-sync https://github.com/it3xl/git-repo-sync
 
 set -euf +x -o pipefail

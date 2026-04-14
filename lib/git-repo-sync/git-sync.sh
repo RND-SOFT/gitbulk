@@ -1,3 +1,5 @@
+#!/bin/bash
+
 # it3xl.ru git-repo-sync https://github.com/it3xl/git-repo-sync
 
 set -euf +x -o pipefail
@@ -5,7 +7,11 @@ set -euf +x -o pipefail
 #echo
 #echo Start $(basename $BASH_SOURCE)
 
+#echo `pwd`
+
+
 invoke_path="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+#echo "invoke_path=$invoke_path"
 source "$invoke_path/util/set_env.sh" "$@"
 
 
