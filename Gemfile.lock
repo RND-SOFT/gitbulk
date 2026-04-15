@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    gitbulk (0.0.10)
+    gitbulk (0.0.11)
       activesupport
       colorize
       fileutils

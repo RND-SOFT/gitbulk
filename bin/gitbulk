@@ -62,68 +62,83 @@ Gitbulk::Util.logger.debug do
 end
 
 config = YAML.load_file(@opts[:config])
-logger = Gitbulk::Util.logger
+$logger = logger = Gitbulk::Util.logger
 
 FileUtils.mkdir_p(File.expand_path(config['workdir']))
 
 $exit_with_error = 0
 
+def simple_sync(repo, git)
+  Gitbulk::Util.within_repo(git, logger: $logger) do |_name|
+    repo['mirrors'].shuffle.each do |mirror|
+      $logger.info "Pushing to #{mirror}".colorize(:blue)
+
+      # cmd = "git push --mirror #{mirror}"
+      cmd = "git push --all #{mirror}"
+      if @opts[:dryrun]
+        $logger.tagged('DRYRUN') { $logger.info cmd }
+      else
+        Gitbulk::Util.cmd!(cmd)
+      end
+    end
+  end
+end
+
+def twoway_sync(repo, git)
+  $logger.tagged('TWOWAY'.colorize(:red)) do
+    repo['mirrors'].shuffle.each do |mirror|
+      name = Gitbulk::Util.name_slug(git) + '_' + Gitbulk::Util.name_slug(mirror)
+      cmd = "git_sync_project_folder=#{Gitbulk::Util.name_slug(name)} url_a=#{git} url_b=#{mirror} git-sync.sh"
+      fetchtagscmd1 = "git fetch origin_a --tags"
+      fetchtagscmd2 = "git fetch origin_b --tags"
+      allcmd = "git push origin_b --all"
+      tagscmd1 = "git push origin_a --tags"
+      tagscmd2 = "git push origin_b --tags"
+      if @opts[:dryrun]
+        $logger.tagged('DRYRUN') { $logger.info cmd }
+        $logger.tagged('DRYRUN') { $logger.info fetchtagscmd1 }
+        $logger.tagged('DRYRUN') { $logger.info fetchtagscmd2 }
+        $logger.tagged('DRYRUN') { $logger.info allcmd }
+        $logger.tagged('DRYRUN') { $logger.info tagscmd1 }
+        $logger.tagged('DRYRUN') { $logger.info tagscmd2 }
+      else
+        $logger.info cmd
+        Gitbulk::Util.cmd!(cmd)
+        Dir.chdir("sync-projects/#{name}/sync_repo") do |_dir|
+          Gitbulk::Util.cmd!(fetchtagscmd1)
+          Gitbulk::Util.cmd!(fetchtagscmd2)
+          Gitbulk::Util.cmd!(allcmd)
+          Gitbulk::Util.cmd!(tagscmd1)
+          Gitbulk::Util.cmd!(tagscmd2)
+        end
+      end
+    end
+  end
+end
+
 Dir.chdir(config['workdir']) do |wd|
   ENV['GITBULK_REPOS'] = Dir.getwd
+
+  spec = Gem::Specification.find_by_name("gitbulk")
+  gem_root = spec.gem_dir
+  syncer_home = File.join(gem_root, "lib", "git-repo-sync")
+  syncer = File.join(syncer_home, "git-sync.sh")
+  ENV['PATH'] = "#{ENV['PATH']}:#{syncer_home}"
+
+
   config['repositories'].shuffle.each do |repo|
     git = repo['git']
 
     logger.info "Mirroring: #{git.inspect}".colorize(:green)
 
     if @opts[:twoway]
-      spec = Gem::Specification.find_by_name("gitbulk")
-      gem_root = spec.gem_dir
-      syncer_home = File.join(gem_root, "lib", "git-repo-sync")
-      syncer = File.join(syncer_home, "git-sync.sh")
-      ENV['PATH'] = "#{ENV['PATH']}:#{syncer_home}"
-      logger.tagged('TWOWAY'.colorize(:red)) do
-        repo['mirrors'].shuffle.each do |mirror|
-          name = Gitbulk::Util.name_slug(git) + '_' + Gitbulk::Util.name_slug(mirror)
-          cmd = "git_sync_project_folder=#{Gitbulk::Util.name_slug(name)} url_a=#{git} url_b=#{mirror} git-sync.sh"
-          fetchtagscmd1 = "git fetch origin_a --tags"
-          fetchtagscmd2 = "git fetch origin_b --tags"
-          allcmd = "git push origin_b --all"
-          tagscmd1 = "git push origin_a --tags"
-          tagscmd2 = "git push origin_b --tags"
-          if @opts[:dryrun]
-            logger.tagged('DRYRUN') { logger.info cmd }
-            logger.tagged('DRYRUN') { logger.info fetchtagscmd1 }
-            logger.tagged('DRYRUN') { logger.info fetchtagscmd2 }
-            logger.tagged('DRYRUN') { logger.info allcmd }
-            logger.tagged('DRYRUN') { logger.info tagscmd1 }
-            logger.tagged('DRYRUN') { logger.info tagscmd2 }
-          else
-            logger.info cmd
-            Gitbulk::Util.cmd!(cmd)
-            Dir.chdir("sync-projects/#{name}/sync_repo") do |_dir|
-              Gitbulk::Util.cmd!(fetchtagscmd1)
-              Gitbulk::Util.cmd!(fetchtagscmd2)
-              Gitbulk::Util.cmd!(allcmd)
-              Gitbulk::Util.cmd!(tagscmd1)
-              Gitbulk::Util.cmd!(tagscmd2)
-            end
-          end
-        end
-      end
+      twoway_sync(repo, git)
     else
       # generic way
-      Gitbulk::Util.within_repo(git, logger: logger) do |_name|
-        repo['mirrors'].shuffle.each do |mirror|
-          logger.info "Pushing to #{mirror}".colorize(:blue)
-
-          # cmd = "git push --mirror #{mirror}"
-          cmd = "git push --all #{mirror}"
-          if @opts[:dryrun]
-            logger.tagged('DRYRUN') { logger.info cmd }
-          else
-            Gitbulk::Util.cmd!(cmd)
-          end
-        end
+      if repo['twoway']
+        twoway_sync(repo, git)
+      else
+        simple_sync(repo, git)
       end
     end
 
