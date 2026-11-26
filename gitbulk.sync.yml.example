@@ -1,0 +1,23 @@
+# Пример конфигурации режима синхронизации (см. PROJECT.md, §17).
+#
+# local.path — постоянный локальный интеграционный репозиторий
+#              (точка интеграции всех удалённых репозиториев);
+# remotes    — произвольное число равноправных удалённых репозиториев;
+#              имя становится ref-компонентом: refs/remotes/<name>/...;
+# schedule   — период циклов синхронизации, опционально (например 1h);
+# log_level  — уровень логирования: debug, info, warn, error; опционально;
+# timeout    — таймаут сетевых git-команд, опционально (например 15m).
+#
+# Запуск: gitbulk sync --config gitbulk.sync.yml
+local:
+  path: /var/lib/gitbulk/integration.git
+remotes:
+  - name: github
+    url: git@github.com:myorg/myrepo.git
+  - name: gitlab
+    url: git@gitlab.com:myorg/myrepo.git
+  - name: gitflic
+    url: ssh://git@gitflic.ru/myorg/myrepo.git
+schedule: 1h
+log_level: info
+timeout: 15m
