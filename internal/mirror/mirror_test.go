@@ -488,3 +488,35 @@ func TestRunConfigErrors(t *testing.T) {
 		t.Fatalf("ожидался код 2 с ошибкой разбора, получены %d/%v", code, err)
 	}
 }
+
+// TestSafeMirrorName — защита от path traversal (ревью В4): имя каталога
+// клона не должно выводить клон за пределы workdir.
+func TestSafeMirrorName(t *testing.T) {
+	bad := []string{
+		"../../elsewhere/repo.git", // прямой обход
+		"group/../../up/repo.git",  // обход после префикса
+		"..",
+		"a\\b", // «\» — разделитель на Windows
+		"a\x00b", "a\x1bb",
+	}
+	for _, name := range bad {
+		if err := safeMirrorName(name); err == nil {
+			t.Errorf("safeMirrorName(%q) должен отклонять", name)
+		}
+	}
+	good := []string{
+		"org/repo.git",          // scp-подобное имя
+		"/tmp/local/origin.git", // абсолютный локальный путь (фолбэк без «:»)
+		"repo.git",
+		"a/b/c/repo.git",
+	}
+	for _, name := range good {
+		if err := safeMirrorName(name); err != nil {
+			t.Errorf("safeMirrorName(%q) не должен отклонять: %v", name, err)
+		}
+	}
+	// Абсолютный фолбэк остаётся внутри workdir: Join поглощает ведущий «/».
+	if got := filepath.Join("/work", "/tmp/local/origin.git"); got != "/work/tmp/local/origin.git" {
+		t.Fatalf("Join = %q", got)
+	}
+}

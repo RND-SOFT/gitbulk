@@ -97,3 +97,22 @@ func TestValidRemoteName(t *testing.T) {
 		}
 	}
 }
+
+// TestRedactSecrets — userinfo URL маскируется в логах/ошибках (ревью В3):
+// секрет из адреса вида https://user:token@host/... не должен утекать.
+func TestRedactSecrets(t *testing.T) {
+	cases := map[string]string{
+		"https://user:token@example.com/org/repo.git": "https://***@example.com/org/repo.git",
+		"https://token@example.com/org/repo.git":      "https://***@example.com/org/repo.git",
+		"ssh://git:pass@gitlab.com:2222/org/repo.git": "ssh://***@gitlab.com:2222/org/repo.git",
+		// scp-подобная форма: «git@» — имя пользователя, не секрет.
+		"git@example.com:org/repo.git":                       "git@example.com:org/repo.git",
+		"https://example.com/org/repo.git":                   "https://example.com/org/repo.git",
+		"git push https://user:pass@h/x.git refs/heads/main": "git push https://***@h/x.git refs/heads/main",
+	}
+	for in, want := range cases {
+		if got := redactSecrets(in); got != want {
+			t.Errorf("redactSecrets(%q) = %q, ожидалось %q", in, got, want)
+		}
+	}
+}

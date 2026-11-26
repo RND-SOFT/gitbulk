@@ -49,8 +49,10 @@ func TestPushSkipTrackingEqual(t *testing.T) {
 	}
 }
 
-// TestPushPreCheckError — ошибка pre-check блокирует пару (r, b),
-// остальные remote продолжают (§25.1).
+// TestPushPreCheckError — транспортная ошибка pre-check блокирует ВЕСЬ
+// remote на остаток шага 7 (§25.1, строка 1), остальные remote продолжают.
+// (Для одиночной ветки пара и remote совпадают — см. многоветочный тест
+// TestPushPreCheckErrorBlocksWholeRemote.)
 func TestPushPreCheckError(t *testing.T) {
 	c, f := newTestCycle("alpha", "beta")
 	bv := mkBV("main", "C2",
@@ -72,6 +74,52 @@ func TestPushPreCheckError(t *testing.T) {
 	}
 	if c.rep.Issues[0].Remote != "alpha" || c.rep.Issues[0].Branch != "main" {
 		t.Fatalf("issue = %+v", c.rep.Issues[0])
+	}
+}
+
+// TestPushPreCheckErrorBlocksWholeRemote — §25.1 (строка 1): транспортная
+// ошибка pre-check помечает remote недоступным до конца шага 7 — вторая
+// ветка даже не пытается работать с этим remote (один issue на remote,
+// а не по одному на каждую ветку).
+func TestPushPreCheckErrorBlocksWholeRemote(t *testing.T) {
+	c, f := newTestCycle("alpha", "beta")
+
+	// Ветка main: alpha MODIFIED, beta UNCHANGED, локально C2.
+	bvMain := mkBV("main", "C2",
+		map[string]BranchState{"alpha": StateModified, "beta": StateUnchanged},
+		map[string]gitapi.Hash{"alpha": "C1", "beta": "C1"},
+		map[string]gitapi.Hash{"alpha": "C1", "beta": "C1"})
+	f.setTracking("alpha", map[string]gitapi.Hash{"main": "C1"})
+	f.setTracking("beta", map[string]gitapi.Hash{"main": "C1"})
+	f.lsBranchErr[pair{"alpha", "main"}] = errBoom // транспортная ошибка alpha
+	f.chain("C1", "C2")
+
+	// Ветка dev: то же распределение — alpha уже должен быть заблокирован.
+	bvDev := mkBV("dev", "D2",
+		map[string]BranchState{"alpha": StateModified, "beta": StateUnchanged},
+		map[string]gitapi.Hash{"alpha": "D1", "beta": "D1"},
+		map[string]gitapi.Hash{"alpha": "D1", "beta": "D1"})
+	f.setTracking("alpha", map[string]gitapi.Hash{"dev": "D1"})
+	f.setTracking("beta", map[string]gitapi.Hash{"dev": "D1"})
+	f.chain("D1", "D2")
+
+	c.pushBranch(context.Background(), bvMain, "C2")
+	c.pushBranch(context.Background(), bvDev, "D2")
+
+	if hasRemote(f.pushes, "alpha") {
+		t.Fatalf("push в заблокированный remote alpha: %v", f.pushes)
+	}
+	if len(f.pushes) != 2 || f.pushes[0] != (pair{"beta", "main"}) || f.pushes[1] != (pair{"beta", "dev"}) {
+		t.Fatalf("pushes = %v, ожидались beta:main и beta:dev", f.pushes)
+	}
+	n := 0
+	for _, iss := range c.rep.Issues {
+		if iss.Remote == "alpha" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("issues по alpha = %d, ожидался 1 (remote блокируется целиком)", n)
 	}
 }
 

@@ -28,7 +28,8 @@ import (
 // собираются в один config.SyncConfig как равноправные remote.
 //
 // Возвращает код 0/1/2 (Report.ExitCode движка; договорённость согласована
-// с cli): 0 — цикл успешен; 1 — ошибки выполнения; 2 — ошибки конфигурации.
+// с cli): 0 — цикл успешен; 1 — PARTIAL (ошибки выполнения); 2 — ошибки
+// конфигурации или критическая ошибка локального репозитория (§15.4).
 type SyncRunner func(ctx context.Context, cfg *config.SyncConfig, log *slog.Logger) (int, error)
 
 // Run — вход из CLI в legacy-режим. Логи пишутся в stdout.
@@ -133,6 +134,9 @@ func processEntry(ctx context.Context, e *config.LegacyRepo, name, workdir strin
 	}
 	if strings.TrimSpace(name) == "" {
 		return fmt.Errorf("не удалось определить имя каталога зеркала из %q", e.Git)
+	}
+	if err := safeMirrorName(name); err != nil {
+		return fmt.Errorf("небезопасное имя каталога для %q: %w", e.Git, err)
 	}
 
 	// Двусторонний режим: флаг CLI включает его для всех записей, поле
@@ -289,4 +293,31 @@ func repoName(git string) (name string, fallback bool) {
 		return git[i+1:], false
 	}
 	return git, true
+}
+
+// safeMirrorName защищает от выхода каталога клона за пределы workdir
+// (path traversal): имя приходит из конфигурации, и адрес вида
+// «user@host:../../elsewhere/repo.git» не должен клонироваться вне workdir.
+// Конфиг считается доверенным, но clamp — дешёвая страховка.
+//
+// Абсолютный путь НЕ запрещён: он легитимен как фолбэк для URL без «:»
+// (локальный путь), а filepath.Join поглощает ведущий «/» — выхода за
+// workdir в этом случае нет. Реальная угроза — компоненты «..».
+func safeMirrorName(name string) error {
+	if strings.ContainsRune(name, '\\') {
+		// «\» — разделитель на Windows, в имени каталога недопустим
+		// (на Linux прошёл бы как обычный символ и открыл бы обход на Windows).
+		return fmt.Errorf("имя не может содержать «\\»")
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == ".." {
+			return fmt.Errorf("имя не может содержать компонент «..»")
+		}
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("имя не может содержать управляющие символы")
+		}
+	}
+	return nil
 }

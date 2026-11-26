@@ -24,13 +24,13 @@ func TestOpenCreatesBare(t *testing.T) {
 	if out := strings.TrimSpace(gittest.Run(t, dir, nil, "rev-parse", "--is-bare-repository")); out != "true" {
 		t.Fatalf("is-bare-repository = %q, ожидалось true", out)
 	}
-	// служебный HEAD: gitbulk-service, никогда не синхронизируется
+	// служебный HEAD: refs/gitbulk/service-head, никогда не синхронизируется
 	head, err := os.ReadFile(filepath.Join(dir, "HEAD"))
 	if err != nil {
 		t.Fatalf("чтение HEAD: %v", err)
 	}
-	if got := strings.TrimSpace(string(head)); got != "ref: refs/heads/gitbulk-service" {
-		t.Fatalf("HEAD = %q, ожидался ref: refs/heads/gitbulk-service", got)
+	if got := strings.TrimSpace(string(head)); got != "ref: refs/gitbulk/service-head" {
+		t.Fatalf("HEAD = %q, ожидался ref: refs/gitbulk/service-head", got)
 	}
 	// авто-gc отключён
 	if out := strings.TrimSpace(gittest.Run(t, dir, nil, "config", "--get", "gc.auto")); out != "0" {
@@ -56,7 +56,7 @@ func TestOpenReopen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("чтение HEAD: %v", err)
 	}
-	if got := strings.TrimSpace(string(head)); got != "ref: refs/heads/gitbulk-service" {
+	if got := strings.TrimSpace(string(head)); got != "ref: refs/gitbulk/service-head" {
 		t.Fatalf("HEAD после переоткрытия = %q", got)
 	}
 	if err := r2.Health(); err != nil {

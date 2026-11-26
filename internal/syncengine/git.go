@@ -3,7 +3,6 @@ package syncengine
 import (
 	"context"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
@@ -54,28 +53,4 @@ func headRef(branch string) string { return "refs/heads/" + branch }
 // refs/sync/baseline/<remote>/heads/<branch>.
 func baselineRef(remote, branch string) string {
 	return "refs/sync/baseline/" + remote + "/heads/" + branch
-}
-
-// parseBaselineRef — обратное разложение baseline ref: (remote, branch, ok).
-// Ветка может содержать «/», поэтому ищем компонент «/heads/» целиком.
-func parseBaselineRef(ref string) (remote, branch string, ok bool) {
-	const prefix = "refs/sync/baseline/"
-	if !strings.HasPrefix(ref, prefix) {
-		return "", "", false
-	}
-	rest := ref[len(prefix):]
-	i := strings.Index(rest, "/heads/")
-	if i <= 0 || i+len("/heads/") >= len(rest) {
-		return "", "", false
-	}
-	return rest[:i], rest[i+len("/heads/"):], true
-}
-
-// branchOfHeadRef — короткое имя ветки для refs/heads/… (ok=false для прочих refs).
-func branchOfHeadRef(ref string) (string, bool) {
-	const prefix = "refs/heads/"
-	if !strings.HasPrefix(ref, prefix) || len(ref) == len(prefix) {
-		return "", false
-	}
-	return ref[len(prefix):], true
 }

@@ -28,6 +28,9 @@ func (c *cycle) pushBranch(ctx context.Context, bv *branchView, localTip gitapi.
 		if bv.Remote[r] == StateDeleted {
 			continue // ревью K1
 		}
+		if c.pushBlocked[r] {
+			continue // §25.1: транспортная ошибка этого remote в шаге 7
+		}
 		if bv.Tips[r] == localTip {
 			continue // remote уже имеет это состояние по данным fetch
 		}
@@ -35,11 +38,14 @@ func (c *cycle) pushBranch(ctx context.Context, bv *branchView, localTip gitapi.
 		// §11.1: свежая проверка состояния перед отправкой.
 		fresh, exists, err := c.repo.LsRemoteBranch(ctx, r, branch)
 		if err != nil {
+			// §25.1, строка 1: недоступность remote (транспорт) блокирует
+			// ВЕСЬ remote для шага 7 — не дёргаем его по каждой ветке.
+			c.pushBlocked[r] = true
 			c.addIssue(Issue{
 				Remote:  r,
 				Branch:  branch,
 				Stage:   stagePush,
-				Message: "не удалось проверить состояние ветки перед отправкой (§11.1): " + err.Error(),
+				Message: "не удалось проверить состояние ветки перед отправкой (§11.1), remote помечен недоступным для отправки до конца цикла: " + err.Error(),
 			})
 			continue
 		}
@@ -101,13 +107,18 @@ func (c *cycle) propagateDelete(ctx context.Context, bv *branchView) {
 		if bv.Remote[r] != StateUnchanged {
 			continue // §10.1: удаляем только там, где ветка есть и не менялась
 		}
+		if c.pushBlocked[r] {
+			continue // §25.1: транспортная ошибка этого remote уже зафиксирована
+		}
 		fresh, exists, err := c.repo.LsRemoteBranch(ctx, r, branch)
 		if err != nil {
+			// §25.1, строка 1: недоступность remote блокирует его целиком.
+			c.pushBlocked[r] = true
 			c.addIssue(Issue{
 				Remote:  r,
 				Branch:  branch,
 				Stage:   stageDelete,
-				Message: "не удалось проверить состояние ветки перед удалением: " + err.Error(),
+				Message: "не удалось проверить состояние ветки перед удалением, remote помечен недоступным до конца цикла: " + err.Error(),
 			})
 			continue
 		}

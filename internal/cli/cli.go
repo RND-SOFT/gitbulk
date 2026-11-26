@@ -83,11 +83,12 @@ func cliUsageError(err error) error {
 	return &codedError{code: exitCodeUsage, err: err}
 }
 
-// depsResult — результат Deps-функции: ошибка печатается через лог,
-// код возврата сохраняется для os.Exit. Ошибке без кода присваивается 1.
-func depsResult(log *slog.Logger, code int, err error) error {
+// depsResult — результат Deps-функции: код возврата сохраняется для
+// os.Exit. Ошибку здесь НЕ логируем: реализации RunMirror/RunSync сами
+// логируют все свои ошибки с контекстом (фаза, remote, конфиг) — второй
+// generic-лог её бы продублировал. Ошибке без кода присваивается 1.
+func depsResult(_ *slog.Logger, code int, err error) error {
 	if err != nil {
-		log.Error("Выполнение завершено с ошибкой", slog.Any("error", err))
 		if code <= 0 {
 			code = exitCodeRunError
 		}

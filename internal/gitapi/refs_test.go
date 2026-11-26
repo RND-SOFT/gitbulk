@@ -25,9 +25,10 @@ func TestUpdateRefsBatchAndReaders(t *testing.T) {
 	if heads["main"] != tips["main"] {
 		t.Fatalf("Heads[main] = %s, ожидался %s", heads["main"], tips["main"])
 	}
-	// служебная ветка HEAD физически не существует — в Heads не попадает
-	if _, ok := heads["gitbulk-service"]; ok {
-		t.Fatalf("служебная ветка попала в Heads: %v", heads)
+	// служебная цель HEAD живёт вне refs/heads — в Heads не попадает,
+	// даже если она физически создана
+	if _, ok := heads["service-head"]; ok {
+		t.Fatalf("служебный ref попал в Heads: %v", heads)
 	}
 	base, err := r.Baselines("up")
 	if err != nil {

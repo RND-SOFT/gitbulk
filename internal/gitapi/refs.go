@@ -105,8 +105,8 @@ func splitRefLine(line string) (oid, ref string, ok bool) {
 }
 
 // Heads возвращает локальные интегрированные ветки (§4.2):
-// refs/heads/* → короткое имя ветки. Служебная ветка HEAD (gitbulk-service)
-// не существует физически и в результат не попадает.
+// refs/heads/* → короткое имя ветки. Служебная цель HEAD живёт вне
+// refs/heads (refs/gitbulk/service-head) и в результат не попадает.
 func (r *Repo) Heads() (map[string]Hash, error) {
 	return r.refsByPrefix("refs/heads/", "refs/heads/")
 }

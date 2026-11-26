@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -17,11 +18,12 @@ import (
 // (fetch / ls-remote / push), если у контекста нет собственного дедлайна.
 const DefaultNetworkTimeout = 15 * time.Minute
 
-// serviceHead — служебная ветка HEAD bare-репозитория. Никогда не
-// синхронизируется: движок HEAD не читает. Нужна как «якорь», чтобы после
-// удаления всех синхронизируемых веток HEAD не остался висящим на
-// несуществующей рабочей ветке.
-const serviceHead = "refs/heads/gitbulk-service"
+// serviceHead — служебная цель HEAD bare-репозитория, живёт ВНЕ refs/heads,
+// поэтому НЕ может конфликтовать ни с одной синхронизируемой веткой.
+// Никогда не синхронизируется: движок HEAD не читает. Нужна как «якорь»,
+// чтобы после удаления всех синхронизируемых веток HEAD не остался висящим
+// на несуществующей рабочей ветке.
+const serviceHead = "refs/gitbulk/service-head"
 
 // Repo — постоянный локальный BARE-репозиторий gitbulk (интеграционный).
 // По спецификации (§3.1) одновременно работает один экземпляр синхронизации,
@@ -142,6 +144,18 @@ func (r *Repo) gitStdin(ctx context.Context, stdin string, args ...string) (stri
 	return runGitIO(ctx, r.dir, r.log(), stdin, nil, args...)
 }
 
+// userInfoRe — userinfo в URL (user, user:pass, token) — маскируется
+// перед логированием: git печатает URL как есть, и секрет из адреса вида
+// https://user:token@host/... не должен попадать в логи и ошибки.
+var userInfoRe = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@]+@`)
+
+// redactSecrets — замаскировать userinfo URL в строке (логи/ошибки).
+// scp-подобные адреса «git@host:path» не маскируются: имя пользователя
+// («git») секретом не является.
+func redactSecrets(s string) string {
+	return userInfoRe.ReplaceAllString(s, "${1}***@")
+}
+
 // gitExitError — ошибка завершения git-команды: код выхода и хвосты вывода.
 type gitExitError struct {
 	args   []string
@@ -153,16 +167,16 @@ type gitExitError struct {
 func (e *gitExitError) Error() string {
 	var b strings.Builder
 	b.WriteString("git ")
-	b.WriteString(strings.Join(e.args, " "))
+	b.WriteString(redactSecrets(strings.Join(e.args, " ")))
 	if e.code >= 0 {
 		fmt.Fprintf(&b, " (код %d)", e.code)
 	}
 	if e.stderr != "" {
 		b.WriteString(": ")
-		b.WriteString(e.stderr)
+		b.WriteString(redactSecrets(e.stderr))
 	}
 	if e.stdout != "" {
-		fmt.Fprintf(&b, " [stdout: %s]", e.stdout)
+		fmt.Fprintf(&b, " [stdout: %s]", redactSecrets(e.stdout))
 	}
 	return b.String()
 }
@@ -230,8 +244,8 @@ func runGitIO(ctx context.Context, dir string, logger *slog.Logger, stdin string
 
 	logCmd := func(note string) {
 		logger.Debug(note,
-			"cmd", strings.Join(args, " "),
-			"stderr", tail(stderr.String(), errTailLimit))
+			"cmd", redactSecrets(strings.Join(args, " ")),
+			"stderr", redactSecrets(tail(stderr.String(), errTailLimit)))
 	}
 
 	if err != nil {
@@ -244,7 +258,8 @@ func runGitIO(ctx context.Context, dir string, logger *slog.Logger, stdin string
 			}
 			logCmd("git прерван: " + kind)
 			return "", fmt.Errorf("%s git %s: %w (stderr: %s)",
-				kind, strings.Join(args, " "), ctxErr, tail(stderr.String(), errTailLimit))
+				kind, redactSecrets(strings.Join(args, " ")), ctxErr,
+				redactSecrets(tail(stderr.String(), errTailLimit)))
 		}
 		if errors.Is(err, exec.ErrNotFound) {
 			logCmd("git не найден в PATH")

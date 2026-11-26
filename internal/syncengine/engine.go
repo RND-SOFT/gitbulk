@@ -181,6 +181,10 @@ type cycle struct {
 	remotes  []config.Remote // remote конфигурации, отсортированные по имени
 	fetchOK  map[string]bool
 	verified map[string]bool
+	// pushBlocked — remote с транспортной ошибкой проверки/отправки в шаге 7
+	// (§25.1: недоступность remote блокирует его целиком, а не пару).
+	// Ошибка самой отправки ветки остаётся парной (§25.1, строка 4).
+	pushBlocked map[string]bool
 
 	snap    *snapshot
 	results map[string]*branchResult
@@ -203,6 +207,7 @@ func newCycle(cfg *config.SyncConfig, log *slog.Logger) *cycle {
 		remotes:      remotes,
 		fetchOK:      map[string]bool{},
 		verified:     map[string]bool{},
+		pushBlocked:  map[string]bool{},
 		results:      map[string]*branchResult{},
 		conflictTags: map[string]bool{},
 	}
