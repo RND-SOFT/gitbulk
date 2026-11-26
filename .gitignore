@@ -10,15 +10,19 @@
 # http://github.com/RailsApps/rails-composer/issues
 #----------------------------------------------------------------------------
 
-/lib/git-repo-sync/sync-projects
+/ruby/lib/git-repo-sync/sync-projects
 /repositories
 /*.gem
+/ruby/*.gem
 
 # bundler state
 /.bundle
+/ruby/.bundle
 /vendor/bundle/
-/vendor/ruby/
+/ruby/vendor/bundle/
+/ruby/vendor/ruby/
 vendor/cache
+/ruby/vendor/cache
 
 # minimal Rails specific artifacts
 db/*.sqlite3
