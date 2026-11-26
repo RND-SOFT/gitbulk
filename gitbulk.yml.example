@@ -1,8 +1,14 @@
 workdir: repositories
 repositories:
   - git: git@br.rnds.pro:ruby/lusnoc.git
-    twoway: 'true'
     mirrors:
       - git@gitflic.ru:rndsoft/lusnoc.git
       - git@github.com:RND-SOFT/lusnoc.git
+      - git@gitverse.ru:rndsoft/lusnoc.git
+      
+  - git: git@br.rnds.pro:ruby/worker_killer.git
+    mirrors:
+      - git@gitflic.ru:rndsoft/worker-killer.git
+      - git@github.com:RND-SOFT/worker_killer.git
+
 
