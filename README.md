@@ -1,17 +1,52 @@
 # Gitbulk
 
-Консольная утилита для зеркалирования git-репозиториев.
+Консольная утилита для зеркалирования и двусторонней синхронизации
+git-репозиториев. Реализована на Go; функциональная спецификация —
+[PROJECT.md](PROJECT.md); предыдущая ruby-версия сохранена в [ruby/](ruby/).
 
-## Usage
+## Требования
+
+- git ≥ 2.38 (используется `git merge-tree --write-tree`);
+- авторизация в репозиториях — обычная штатная git (ssh-agent,
+  credentials из окружения пользователя); утилита не хранит секреты
+  и не настраивает доступ сама.
+
+## Сборка
 
 ```bash
-$ gitbulk --help
-
-Usage: gitbulk [options] 
-        --config=./gitbulk.yml       ENV[GITBULK_CONFIG]      Path to configuration file
-        --dryrun                     ENV[GITBULK_DRYRUN]      Dry Run
-        --debug                      ENV[LOG_LEVEL]           Verbose logs. ENV values: debug, info, warn, error
+make build          # ./gitbulk
+# или
+go build -o gitbulk ./cmd/gitbulk
 ```
+
+Чистый Go без cgo: `CGO_ENABLED=0 go build -o gitbulk ./cmd/gitbulk` —
+статическая сборка, работает на максимальном числе архитектур без
+внешнего рантайма.
+
+## Режимы
+
+### 1. Зеркалирование списка репозиториев (legacy)
+
+Запуск без подкоманды или `gitbulk mirror` — совместим по CLI, флагам,
+ENV и формату `gitbulk.yml` с ruby-версией: для каждой записи конфигурации
+независимо выполняется fetch/clone источника и push во все зеркала
+(`git push --all` + `git push --tags`, без force).
+
+```bash
+gitbulk                                      # ./gitbulk.yml
+gitbulk --config /etc/gitbulk/gitbulk.yml --dryrun
+```
+
+ENV: `GITBULK_CONFIG`, `GITBULK_DRYRUN`, `GITBULK_TWOWAY`, `LOG_LEVEL`.
+
+Каждая запись обрабатывается ОТДЕЛЬНО и НЕЗАВИСИМО: ошибка одной записи
+или одного зеркала не останавливает остальные; в конце печатается сводка,
+код возврата: 0 — все записи ок, 1 — есть ошибки записей,
+2 — ошибка конфигурации/окружения.
+
+Записи с `twoway: true` (и при глобальном флаге `--twoway`) обрабатываются
+движком двусторонней синхронизации: источник и все зеркала становятся
+равноправными remote одного интеграционного репозитория.
 
 ### Configuration
 
@@ -48,22 +83,53 @@ Legacy-режим (запуск без подкоманды или `gitbulk mirr
 - ошибки отдельного зеркала не прерывают запись: остальные зеркала и записи
   обрабатываются дальше, итоговая сводка перечисляет ошибки записей.
 
-## Installation
+### 2. Двусторонняя синхронизация (sync)
 
-```ruby
-gem 'gitbulk'
-```
+`gitbulk sync` — режим по спецификации PROJECT.md: один постоянный локальный
+bare-репозиторий (точка интеграции) и произвольное число равноправных
+удалённых репозиториев — GitHub, GitLab, GitFlic и любые другие git-remote.
 
-And then execute:
+Что делает цикл: fetch всех remote → классификация изменений относительно
+baseline-refs → объединение независимых изменений одной ветки (merge,
+fast-forward; никогда force) → распространение согласованных удалений →
+push по-веточно → синхронизация и восстановление тегов (теги никогда
+не удаляются) → подтверждение фактического состояния → обновление baseline
+только при подтверждении всеми N remote → отчёт.
 
 ```bash
-$ bundle install
+gitbulk sync                                 # один цикл, ./gitbulk.sync.yml
+gitbulk sync --interval 1h                   # циклы каждый час
+gitbulk sync --config /etc/gitbulk/gitbulk.sync.yml --debug
 ```
 
-Or install it yourself as:
+ENV: `GITBULK_SYNC_CONFIG`, `LOG_LEVEL`.
+Коды возврата: 0 — SUCCESS, 1 — PARTIAL_SUCCESS, 2 — FAILED (§19 PROJECT.md).
 
-```bash
-$ gem install gitbulk
+Конфигурация (пример — [gitbulk.sync.yml.example](gitbulk.sync.yml.example)):
+
+```yaml
+local:
+  path: /var/lib/gitbulk/integration.git
+remotes:
+  - name: github
+    url: git@br.rnds.pro:myorg/myrepo.git
+  - name: gitlab
+    url: git@gitflic.ru:myorg/myrepo.git
+schedule: 1h        # опционально: период циклов (--interval имеет приоритет)
+log_level: info     # опционально: debug/info/warn/error
+timeout: 15m        # опционально: таймаут сетевых git-команд
 ```
 
+Замечания по эксплуатации:
 
+- логи и отчёты пишутся с временем в MSK;
+- настоящие merge-конфликты не разрешаются автоматически: конфликтная
+  ветка/тег изолируются (§25.1), ошибка попадает в отчёт; после ручного
+  исправления на remote следующий запуск продолжит синхронизацию (§25.5);
+- тег, удалённый в одном remote, восстанавливается при каждом запуске,
+  пока существует хотя бы в одном источнике (§13.6) — осознанное правило;
+- локальный репозиторий — служебный: разработчики в него не пишут;
+  состояние синхронизации хранится в git refs (`refs/sync/baseline/...`),
+  внешняя БД не нужна;
+- локальный репозиторий должен лежать на case-чувствительной файловой
+  системе (имена веток `Feature`/`feature` — разные ветки).
