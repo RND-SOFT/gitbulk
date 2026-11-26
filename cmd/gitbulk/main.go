@@ -6,13 +6,13 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"os"
 
 	"github.com/RnD-Soft/gitbulk/internal/cli"
 	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/mirror"
+	"github.com/RnD-Soft/gitbulk/internal/syncengine"
 )
 
 func main() {
@@ -28,18 +28,22 @@ func runMirror(ctx context.Context, o cli.MirrorOptions) (int, error) {
 	return mirror.Run(ctx, o.ConfigPath, o, syncRunner)
 }
 
-// TODO(Э4): syncRunner — заглушка движка для twoway-записей legacy-конфига.
-// Реальный движок пишет параллельный агент в internal/syncengine; импортировать
-// его здесь нельзя (модуль в разработке) — реальный движок подключит
-// оркестратор на следующем этапе. Пока twoway-записи получают честный отказ:
-// запись помечается ошибкой, остальные записи обрабатываются дальше.
-func syncRunner(_ context.Context, _ *config.SyncConfig, _ *slog.Logger) (int, error) {
-	return 2, errors.New("движок sync в разработке (internal/syncengine, этап Э4)")
+// syncRunner — движок спецификации для twoway-записей legacy-конфига:
+// источник и зеркала записи собираются в один config.SyncConfig
+// и обрабатываются как N равноправных remote.
+func syncRunner(ctx context.Context, cfg *config.SyncConfig, log *slog.Logger) (int, error) {
+	report, err := syncengine.RunCycle(ctx, cfg, log)
+	if err != nil {
+		// Критическая ошибка цикла (§15.4) — FAILED.
+		return 2, err
+	}
+	return report.ExitCode(), nil
 }
 
 // runSync выполняет режим синхронизации по спецификации (gitbulk.sync.yml).
-// TODO(Э4): заглушка, реальную реализацию (internal/syncengine) подключит
-// оркестратор.
 func runSync(ctx context.Context, o cli.SyncOptions) (int, error) {
-	return 2, errors.New("режим sync ещё не реализован (internal/syncengine, этап Э4)")
+	return syncengine.Run(ctx, o.ConfigPath, syncengine.Options{
+		LogLevel: o.LogLevel,
+		Interval: o.Interval,
+	})
 }
