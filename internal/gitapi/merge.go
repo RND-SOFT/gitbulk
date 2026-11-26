@@ -11,11 +11,11 @@ import (
 // ok=false — общей базы нет (несвязанные истории, §25.4). Это НЕ ошибка:
 // exit 1 merge-base — штатный ответ «нет общего предка», решение об отсечении
 // таких веток принимает движок, а не git-слой.
-func (r *Repo) MergeBase(a, b Hash) (Hash, bool, error) {
+func (r *Repo) MergeBase(ctx context.Context, a, b Hash) (Hash, bool, error) {
 	if !isHash(string(a)) || !isHash(string(b)) {
 		return "", false, fmt.Errorf("gitbulk: некорректные хэши merge-base %q %q", a, b)
 	}
-	out, err := r.git(context.Background(), "merge-base", string(a), string(b))
+	out, err := r.git(ctx, "merge-base", string(a), string(b))
 	if err != nil {
 		if code, ok := exitCodeOf(err); ok && code == 1 {
 			return "", false, nil
@@ -31,11 +31,11 @@ func (r *Repo) MergeBase(a, b Hash) (Hash, bool, error) {
 
 // IsAncestor сообщает, является ли a предком b (exit 0 → true, 1 → false,
 // прочее — ошибка).
-func (r *Repo) IsAncestor(a, b Hash) (bool, error) {
+func (r *Repo) IsAncestor(ctx context.Context, a, b Hash) (bool, error) {
 	if !isHash(string(a)) || !isHash(string(b)) {
 		return false, fmt.Errorf("gitbulk: некорректные хэши is-ancestor %q %q", a, b)
 	}
-	_, err := r.git(context.Background(), "merge-base", "--is-ancestor", string(a), string(b))
+	_, err := r.git(ctx, "merge-base", "--is-ancestor", string(a), string(b))
 	if err == nil {
 		return true, nil
 	}
@@ -61,11 +61,11 @@ func (r *Repo) IsAncestor(a, b Hash) (bool, error) {
 // Особенность: exit 1 возвращается и при «несливаемых» аргументах (например,
 // отсутствующий объект) — тогда stdout ПУСТОЙ, а диагностика в stderr.
 // Такой случай классифицируем как ошибку, а не конфликт.
-func (r *Repo) MergeTree(ours, theirs Hash) (MergeResult, error) {
+func (r *Repo) MergeTree(ctx context.Context, ours, theirs Hash) (MergeResult, error) {
 	if !isHash(string(ours)) || !isHash(string(theirs)) {
 		return MergeResult{}, fmt.Errorf("gitbulk: некорректные хэши merge-tree %q %q", ours, theirs)
 	}
-	out, err := r.git(context.Background(), "merge-tree", "--write-tree", string(ours), string(theirs))
+	out, err := r.git(ctx, "merge-tree", "--write-tree", string(ours), string(theirs))
 	if err == nil {
 		tree := firstLine(out)
 		if !isHash(tree) {
@@ -100,7 +100,7 @@ var commitIdentityEnv = []string{
 // Идентичность фиксирована (gitbulk), даты НЕ фиксируются — текущие:
 // датирование управляется через GIT_AUTHOR_DATE/GIT_COMMITTER_DATE
 // окружения (используется тестами; env передаётся поверх os.Environ()).
-func (r *Repo) CommitTree(tree Hash, parents []Hash, msg string) (Hash, error) {
+func (r *Repo) CommitTree(ctx context.Context, tree Hash, parents []Hash, msg string) (Hash, error) {
 	if !isHash(string(tree)) {
 		return "", fmt.Errorf("gitbulk: некорректный хэш дерева %q", tree)
 	}
@@ -114,7 +114,7 @@ func (r *Repo) CommitTree(tree Hash, parents []Hash, msg string) (Hash, error) {
 	}
 	args = append(args, "-m", msg)
 
-	out, err := r.gitEnv(context.Background(), commitIdentityEnv, args...)
+	out, err := r.gitEnv(ctx, commitIdentityEnv, args...)
 	if err != nil {
 		return "", fmt.Errorf("git commit-tree: %w", err)
 	}

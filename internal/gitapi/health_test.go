@@ -1,6 +1,7 @@
 package gitapi_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,7 @@ func lockPath(t *testing.T, r *gitapi.Repo, rel string) string {
 
 func TestHealthOK(t *testing.T) {
 	r := newTestRepo(t)
-	if err := r.Health(); err != nil {
+	if err := r.Health(context.Background()); err != nil {
 		t.Fatalf("Health свежего репозитория: %v", err)
 	}
 }
@@ -37,7 +38,7 @@ func TestHealthFreshLocksError(t *testing.T) {
 	p2 := lockPath(t, r, "refs/remotes/up/heads/feature.lock")
 	p3 := lockPath(t, r, "refs/sync/baseline/up/heads/dev.lock")
 
-	err := r.Health()
+	err := r.Health(context.Background())
 	if err == nil {
 		t.Fatal("свежие lock-файлы — ошибка (возможно, работает другой процесс)")
 	}
@@ -63,7 +64,7 @@ func TestHealthStaleLockRemoved(t *testing.T) {
 	if err := os.Chtimes(p, stale, stale); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Health(); err != nil {
+	if err := r.Health(context.Background()); err != nil {
 		t.Fatalf("устаревший lock должен молча удаляться: %v", err)
 	}
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
@@ -79,7 +80,7 @@ func TestHealthStaleAndFreshTogether(t *testing.T) {
 	if err := os.Chtimes(staleP, old, old); err != nil {
 		t.Fatal(err)
 	}
-	err := r.Health()
+	err := r.Health(context.Background())
 	if err == nil {
 		t.Fatal("свежий lock должен приводить к ошибке")
 	}
@@ -99,7 +100,7 @@ func TestHealthTagsNotScanned(t *testing.T) {
 	r := newTestRepo(t)
 	// refs/tags не сканируется (§13.6: теги не удаляются, их lock — не наш кейс)
 	p := lockPath(t, r, "refs/tags/v1.lock")
-	if err := r.Health(); err != nil {
+	if err := r.Health(context.Background()); err != nil {
 		t.Fatalf("lock в refs/tags не должен влиять на Health: %v", err)
 	}
 	if _, err := os.Stat(p); err != nil {
@@ -117,7 +118,7 @@ func TestHealthInvalidRepo(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err := r.Health()
+	err := r.Health(context.Background())
 	if err == nil {
 		t.Fatal("ожидалась ошибка: репозиторий невалиден")
 	}

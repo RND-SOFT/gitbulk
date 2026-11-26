@@ -18,7 +18,7 @@ import (
 var _ gitRepo = (*gitapi.Repo)(nil)
 
 type gitRepo interface {
-	Health() error
+	Health(ctx context.Context) error
 	SetLogger(l *slog.Logger)
 	SetNetworkTimeout(d time.Duration)
 
@@ -27,19 +27,19 @@ type gitRepo interface {
 	FetchTag(ctx context.Context, remote, tag string) error
 	UpdateRefs(ctx context.Context, updates []gitapi.RefUpdate) error
 
-	Heads() (map[string]gitapi.Hash, error)
-	TrackingHeads(remote string) (map[string]gitapi.Hash, error)
-	Baselines(remote string) (map[string]gitapi.Hash, error)
-	Tags() (map[string]gitapi.Hash, error)
+	Heads(ctx context.Context) (map[string]gitapi.Hash, error)
+	TrackingHeads(ctx context.Context, remote string) (map[string]gitapi.Hash, error)
+	Baselines(ctx context.Context, remote string) (map[string]gitapi.Hash, error)
+	Tags(ctx context.Context) (map[string]gitapi.Hash, error)
 
 	LsRemoteHeads(ctx context.Context, remote string) (map[string]gitapi.Hash, error)
 	LsRemoteBranch(ctx context.Context, remote, branch string) (gitapi.Hash, bool, error)
 	LsRemoteTags(ctx context.Context, remote string) (map[string]gitapi.Hash, error)
 
-	MergeBase(a, b gitapi.Hash) (gitapi.Hash, bool, error)
-	IsAncestor(a, b gitapi.Hash) (bool, error)
-	MergeTree(ours, theirs gitapi.Hash) (gitapi.MergeResult, error)
-	CommitTree(tree gitapi.Hash, parents []gitapi.Hash, msg string) (gitapi.Hash, error)
+	MergeBase(ctx context.Context, a, b gitapi.Hash) (gitapi.Hash, bool, error)
+	IsAncestor(ctx context.Context, a, b gitapi.Hash) (bool, error)
+	MergeTree(ctx context.Context, ours, theirs gitapi.Hash) (gitapi.MergeResult, error)
+	CommitTree(ctx context.Context, tree gitapi.Hash, parents []gitapi.Hash, msg string) (gitapi.Hash, error)
 
 	Push(ctx context.Context, remote string, sha gitapi.Hash, branch string) error
 	PushDelete(ctx context.Context, remote, branch string) error

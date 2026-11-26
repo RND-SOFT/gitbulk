@@ -1,6 +1,7 @@
 package syncengine
 
 import (
+	"context"
 	"testing"
 
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
@@ -64,7 +65,7 @@ func TestLoadSnapshot(t *testing.T) {
 	// но baseline есть: ветка main числится синхронизированной.
 	f.setBaseline("gamma", map[string]gitapi.Hash{"main": "B1"})
 
-	snap, err := loadSnapshot(f, []string{"alpha", "beta", "gamma"},
+	snap, err := loadSnapshot(context.Background(), f, []string{"alpha", "beta", "gamma"},
 		map[string]bool{"alpha": true, "beta": true, "gamma": false})
 	if err != nil {
 		t.Fatalf("loadSnapshot: %v", err)
@@ -137,7 +138,7 @@ func TestLoadSnapshotLocalError(t *testing.T) {
 	// Heads() не может «падать» в моке — ошибку локального чтения эмулируем
 	// через healthErr в engine-тестах; здесь проверяем лишь детерминизм
 	// пустого снапшота.
-	snap, err := loadSnapshot(f, nil, nil)
+	snap, err := loadSnapshot(context.Background(), f, nil, nil)
 	if err != nil {
 		t.Fatalf("loadSnapshot: %v", err)
 	}

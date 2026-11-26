@@ -93,9 +93,9 @@ type fakeRepo struct {
 	trackingReads []string
 }
 
-func (f *fakeRepo) Health() error                   { return f.healthErr }
-func (f *fakeRepo) SetLogger(*slog.Logger)          {}
-func (f *fakeRepo) SetNetworkTimeout(time.Duration) {}
+func (f *fakeRepo) Health(ctx context.Context) error { return f.healthErr }
+func (f *fakeRepo) SetLogger(*slog.Logger)           {}
+func (f *fakeRepo) SetNetworkTimeout(time.Duration)  {}
 
 func (f *fakeRepo) EnsureRemote(name, url string) error {
 	if err, ok := f.ensureErr[name]; ok {
@@ -112,20 +112,20 @@ func (f *fakeRepo) Fetch(ctx context.Context, remote string) error {
 	return nil
 }
 
-func (f *fakeRepo) Heads() (map[string]gitapi.Hash, error) {
+func (f *fakeRepo) Heads(ctx context.Context) (map[string]gitapi.Hash, error) {
 	return maps.Clone(f.heads), nil
 }
 
-func (f *fakeRepo) TrackingHeads(remote string) (map[string]gitapi.Hash, error) {
+func (f *fakeRepo) TrackingHeads(ctx context.Context, remote string) (map[string]gitapi.Hash, error) {
 	f.trackingReads = append(f.trackingReads, remote)
 	return maps.Clone(f.tracking[remote]), nil
 }
 
-func (f *fakeRepo) Baselines(remote string) (map[string]gitapi.Hash, error) {
+func (f *fakeRepo) Baselines(ctx context.Context, remote string) (map[string]gitapi.Hash, error) {
 	return maps.Clone(f.baselines[remote]), nil
 }
 
-func (f *fakeRepo) Tags() (map[string]gitapi.Hash, error) {
+func (f *fakeRepo) Tags(ctx context.Context) (map[string]gitapi.Hash, error) {
 	return maps.Clone(f.tags), nil
 }
 
@@ -151,23 +151,23 @@ func (f *fakeRepo) LsRemoteTags(ctx context.Context, remote string) (map[string]
 	return maps.Clone(f.lsTags[remote]), nil
 }
 
-func (f *fakeRepo) MergeBase(a, b gitapi.Hash) (gitapi.Hash, bool, error) {
+func (f *fakeRepo) MergeBase(ctx context.Context, a, b gitapi.Hash) (gitapi.Hash, bool, error) {
 	base, ok := f.mergeBase[[2]gitapi.Hash{a, b}]
 	return base, ok, nil
 }
 
-func (f *fakeRepo) IsAncestor(a, b gitapi.Hash) (bool, error) {
+func (f *fakeRepo) IsAncestor(ctx context.Context, a, b gitapi.Hash) (bool, error) {
 	return f.ancestors[[2]gitapi.Hash{a, b}], nil
 }
 
-func (f *fakeRepo) MergeTree(ours, theirs gitapi.Hash) (gitapi.MergeResult, error) {
+func (f *fakeRepo) MergeTree(ctx context.Context, ours, theirs gitapi.Hash) (gitapi.MergeResult, error) {
 	if mr, ok := f.mergeTree[[2]gitapi.Hash{ours, theirs}]; ok {
 		return mr, nil
 	}
 	return gitapi.MergeResult{Tree: gitapi.Hash("T:" + string(ours) + "+" + string(theirs)), Clean: true}, nil
 }
 
-func (f *fakeRepo) CommitTree(tree gitapi.Hash, parents []gitapi.Hash, msg string) (gitapi.Hash, error) {
+func (f *fakeRepo) CommitTree(ctx context.Context, tree gitapi.Hash, parents []gitapi.Hash, msg string) (gitapi.Hash, error) {
 	f.commits = append(f.commits, msg)
 	parts := make([]string, len(parents))
 	for i, p := range parents {

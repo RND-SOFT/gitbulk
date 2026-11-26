@@ -152,7 +152,7 @@ func TestPushTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	local, _ := r.Tags()
+	local, _ := r.Tags(context.Background())
 	if tags["v1"] != local["v1"] {
 		t.Fatalf("тег v1 на remote B = %s, ожидался локальный OID %s", tags["v1"], local["v1"])
 	}

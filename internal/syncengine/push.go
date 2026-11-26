@@ -53,7 +53,7 @@ func (c *cycle) pushBranch(ctx context.Context, bv *branchView, localTip gitapi.
 			continue // удалённый tip уже совпадает с локальным
 		}
 		if exists {
-			behind, err := c.repo.IsAncestor(fresh, localTip)
+			behind, err := c.repo.IsAncestor(ctx, fresh, localTip)
 			if err != nil {
 				c.critical(stagePush, fmt.Errorf("ancestry %s→%s (ветка %s, remote %s): %w", fresh, localTip, branch, r, err))
 				return

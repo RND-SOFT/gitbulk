@@ -63,8 +63,8 @@ func (r *Repo) UpdateRefs(ctx context.Context, updates []RefUpdate) error {
 
 // refsByPrefix возвращает map «ref без strip-префикса» → Hash для всех refs
 // под prefix (через for-each-ref; пустой вывод = пустой map, не ошибка).
-func (r *Repo) refsByPrefix(prefix, strip string) (map[string]Hash, error) {
-	out, err := r.git(context.Background(), "for-each-ref", refFieldFormat, prefix)
+func (r *Repo) refsByPrefix(ctx context.Context, prefix, strip string) (map[string]Hash, error) {
+	out, err := r.git(ctx, "for-each-ref", refFieldFormat, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("git for-each-ref %s: %w", prefix, err)
 	}
@@ -107,33 +107,33 @@ func splitRefLine(line string) (oid, ref string, ok bool) {
 // Heads возвращает локальные интегрированные ветки (§4.2):
 // refs/heads/* → короткое имя ветки. Служебная цель HEAD живёт вне
 // refs/heads (refs/gitbulk/service-head) и в результат не попадает.
-func (r *Repo) Heads() (map[string]Hash, error) {
-	return r.refsByPrefix("refs/heads/", "refs/heads/")
+func (r *Repo) Heads(ctx context.Context) (map[string]Hash, error) {
+	return r.refsByPrefix(ctx, "refs/heads/", "refs/heads/")
 }
 
 // TrackingHeads возвращает текущее состояние веток remote (§4.1):
 // refs/remotes/<remote>/heads/* → короткое имя ветки.
-func (r *Repo) TrackingHeads(remote string) (map[string]Hash, error) {
+func (r *Repo) TrackingHeads(ctx context.Context, remote string) (map[string]Hash, error) {
 	if err := r.checkRemoteName(remote); err != nil {
 		return nil, err
 	}
-	return r.refsByPrefix("refs/remotes/"+remote+"/heads/", "refs/remotes/"+remote+"/heads/")
+	return r.refsByPrefix(ctx, "refs/remotes/"+remote+"/heads/", "refs/remotes/"+remote+"/heads/")
 }
 
 // Baselines возвращает базовое состояние синхронизации remote (§4.3):
 // refs/sync/baseline/<remote>/heads/* → короткое имя ветки.
 // Baseline-refs никогда не удаляются fetch --prune (они вне refspec remote).
-func (r *Repo) Baselines(remote string) (map[string]Hash, error) {
+func (r *Repo) Baselines(ctx context.Context, remote string) (map[string]Hash, error) {
 	if err := r.checkRemoteName(remote); err != nil {
 		return nil, err
 	}
-	return r.refsByPrefix("refs/sync/baseline/"+remote+"/heads/", "refs/sync/baseline/"+remote+"/heads/")
+	return r.refsByPrefix(ctx, "refs/sync/baseline/"+remote+"/heads/", "refs/sync/baseline/"+remote+"/heads/")
 }
 
 // Tags возвращает локальные теги (§4.4): refs/tags/* → имя тега.
 // Hash — OID самого объекта тега (для annotated tag это объект тега, а НЕ
 // коммит): for-each-ref %(objectname) не «пилит» тег. Сравнение по OID тега
 // требуется §13.1.
-func (r *Repo) Tags() (map[string]Hash, error) {
-	return r.refsByPrefix("refs/tags/", "refs/tags/")
+func (r *Repo) Tags(ctx context.Context) (map[string]Hash, error) {
+	return r.refsByPrefix(ctx, "refs/tags/", "refs/tags/")
 }

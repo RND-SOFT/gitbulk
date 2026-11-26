@@ -48,7 +48,7 @@ func (c *cycle) integrateBranch(ctx context.Context, bv *branchView) (gitapi.Has
 		}
 
 		// §9.1: отношение историй.
-		included, err := c.repo.IsAncestor(tip, localTip)
+		included, err := c.repo.IsAncestor(ctx, tip, localTip)
 		if err != nil {
 			c.critical(stageIntegrate, fmt.Errorf("ancestry %s→%s (ветка %s, remote %s): %w", tip, localTip, branch, r, err))
 			return localTip, false
@@ -56,7 +56,7 @@ func (c *cycle) integrateBranch(ctx context.Context, bv *branchView) (gitapi.Has
 		if included {
 			continue // удалённая ветка уже предок локальной — уже включена (§9.2)
 		}
-		ff, err := c.repo.IsAncestor(localTip, tip)
+		ff, err := c.repo.IsAncestor(ctx, localTip, tip)
 		if err != nil {
 			c.critical(stageIntegrate, fmt.Errorf("ancestry %s→%s (ветка %s, remote %s): %w", localTip, tip, branch, r, err))
 			return localTip, false
@@ -74,7 +74,7 @@ func (c *cycle) integrateBranch(ctx context.Context, bv *branchView) (gitapi.Has
 			continue
 		}
 
-		_, okBase, err := c.repo.MergeBase(localTip, tip)
+		_, okBase, err := c.repo.MergeBase(ctx, localTip, tip)
 		if err != nil {
 			c.critical(stageIntegrate, fmt.Errorf("merge-base %s %s (ветка %s, remote %s): %w", localTip, tip, branch, r, err))
 			return localTip, false
@@ -90,7 +90,7 @@ func (c *cycle) integrateBranch(ctx context.Context, bv *branchView) (gitapi.Has
 			return localTip, true
 		}
 
-		mr, err := c.repo.MergeTree(localTip, tip)
+		mr, err := c.repo.MergeTree(ctx, localTip, tip)
 		if err != nil {
 			c.critical(stageIntegrate, fmt.Errorf("merge-tree %s %s (ветка %s, remote %s): %w", localTip, tip, branch, r, err))
 			return localTip, false
@@ -99,7 +99,7 @@ func (c *cycle) integrateBranch(ctx context.Context, bv *branchView) (gitapi.Has
 			// §9.3, §25.1: настоящий merge-конфликт. «Виновного» remote нет —
 			// в issue перечисляются участники: remote r и все remote, чьи
 			// изменения уже включены в локальное состояние.
-			participants := c.conflictParticipants(bv, r, localTip)
+			participants := c.conflictParticipants(ctx, bv, r, localTip)
 			msg := fmt.Sprintf("конфликт слияния ветки %s: изменения remote %s несовместимы с локальным состоянием (участники: %s)",
 				branch, r, stringsJoin(participants))
 			if mr.ConflictInfo != "" {
@@ -110,7 +110,7 @@ func (c *cycle) integrateBranch(ctx context.Context, bv *branchView) (gitapi.Has
 		}
 
 		// §9.1.3: обычный merge — commit-tree с двумя родителями.
-		commit, err := c.repo.CommitTree(mr.Tree, []gitapi.Hash{localTip, tip},
+		commit, err := c.repo.CommitTree(ctx, mr.Tree, []gitapi.Hash{localTip, tip},
 			fmt.Sprintf("gitbulk: merge branch %s from remote %s", branch, r))
 		if err != nil {
 			c.critical(stageIntegrate, fmt.Errorf("merge-коммит ветки %s (remote %s): %w", branch, r, err))
@@ -137,7 +137,7 @@ func (c *cycle) integrateBranch(ctx context.Context, bv *branchView) (gitapi.Has
 // conflictParticipants — участники merge-конфликта (§25.1): remote r и все
 // remote, чьи изменения уже включены в локальное состояние (tip является
 // предком localTip или совпадает с ним).
-func (c *cycle) conflictParticipants(bv *branchView, r string, localTip gitapi.Hash) []string {
+func (c *cycle) conflictParticipants(ctx context.Context, bv *branchView, r string, localTip gitapi.Hash) []string {
 	participants := []string{r}
 	for _, r2 := range c.okRemotes() {
 		if r2 == r {
@@ -147,7 +147,7 @@ func (c *cycle) conflictParticipants(bv *branchView, r string, localTip gitapi.H
 		if !ok {
 			continue
 		}
-		included, err := c.repo.IsAncestor(tip2, localTip)
+		included, err := c.repo.IsAncestor(ctx, tip2, localTip)
 		if err == nil && included {
 			participants = append(participants, r2)
 		}

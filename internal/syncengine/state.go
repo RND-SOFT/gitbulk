@@ -1,6 +1,7 @@
 package syncengine
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -121,8 +122,8 @@ func classifyBranch(fetchOK, hasTracking, hasBaseline bool, tracking, baseline g
 //
 // Множество веток (§7): heads ∪ tracking[OK-remote] ∪ baselines[все remote].
 // Ошибки чтения локальных refs — критические (§15.4).
-func loadSnapshot(repo gitRepo, remoteNames []string, fetchOK map[string]bool) (*snapshot, error) {
-	heads, err := repo.Heads()
+func loadSnapshot(ctx context.Context, repo gitRepo, remoteNames []string, fetchOK map[string]bool) (*snapshot, error) {
+	heads, err := repo.Heads(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("чтение локальных веток: %w", err)
 	}
@@ -134,7 +135,7 @@ func loadSnapshot(repo gitRepo, remoteNames []string, fetchOK map[string]bool) (
 	for _, r := range remoteNames {
 		ok := fetchOK[r]
 		if ok {
-			tracking, err := repo.TrackingHeads(r)
+			tracking, err := repo.TrackingHeads(ctx, r)
 			if err != nil {
 				return nil, fmt.Errorf("чтение tracking-состояния remote %s: %w", r, err)
 			}
@@ -143,7 +144,7 @@ func loadSnapshot(repo gitRepo, remoteNames []string, fetchOK map[string]bool) (
 				branchSet[b] = true // §7: ветки OK-remote
 			}
 		}
-		base, err := repo.Baselines(r)
+		base, err := repo.Baselines(ctx, r)
 		if err != nil {
 			return nil, fmt.Errorf("чтение baseline remote %s: %w", r, err)
 		}

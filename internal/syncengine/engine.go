@@ -296,7 +296,7 @@ func (c *cycle) run(ctx context.Context) (*Report, error) {
 
 	// Шаг 1 (§5.1): проверка локального репозитория (§25.6 — восстановление
 	// после аварийного завершения предыдущего запуска).
-	if err := c.repo.Health(); err != nil {
+	if err := c.repo.Health(ctx); err != nil {
 		c.critical(stagePrepare, err)
 		return c.rep, err
 	}
@@ -344,7 +344,7 @@ func (c *cycle) run(ctx context.Context) (*Report, error) {
 	}
 
 	// Шаги 3–4 (§7, §8): сбор состояний.
-	snap, err := loadSnapshot(c.repo, c.allRemotes(), c.fetchOK)
+	snap, err := loadSnapshot(ctx, c.repo, c.allRemotes(), c.fetchOK)
 	if err != nil {
 		c.critical(stageDecide, err)
 		return c.rep, err

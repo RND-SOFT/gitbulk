@@ -1,6 +1,7 @@
 package gitapi_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,7 +60,7 @@ func TestOpenReopen(t *testing.T) {
 	if got := strings.TrimSpace(string(head)); got != "ref: refs/gitbulk/service-head" {
 		t.Fatalf("HEAD после переоткрытия = %q", got)
 	}
-	if err := r2.Health(); err != nil {
+	if err := r2.Health(context.Background()); err != nil {
 		t.Fatalf("Health после переоткрытия: %v", err)
 	}
 }

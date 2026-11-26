@@ -96,7 +96,7 @@ func TestFetchPopulatesTrackingRefs(t *testing.T) {
 	if err := r.Fetch(context.Background(), "up"); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
-	heads, err := r.TrackingHeads("up")
+	heads, err := r.TrackingHeads(context.Background(), "up")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestFetchPruneKeepsBaseline(t *testing.T) {
 	if err := r.Fetch(context.Background(), "up"); err != nil {
 		t.Fatalf("Fetch с prune: %v", err)
 	}
-	heads, err := r.TrackingHeads("up")
+	heads, err := r.TrackingHeads(context.Background(), "up")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestFetchPruneKeepsBaseline(t *testing.T) {
 		t.Fatalf("main исчезла из tracking: %v", heads)
 	}
 	// baseline refs/sync/... не затрагивается prune (§4.3)
-	base, err := r.Baselines("up")
+	base, err := r.Baselines(context.Background(), "up")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestFetchNoTags(t *testing.T) {
 	if err := r.Fetch(context.Background(), "up"); err != nil {
 		t.Fatal(err)
 	}
-	tags, err := r.Tags()
+	tags, err := r.Tags(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

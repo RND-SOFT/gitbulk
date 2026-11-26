@@ -21,7 +21,7 @@ import (
 //   - теги НИКОГДА не удаляются ни локально, ни в remote (§13.6);
 //   - ошибки тегов НЕ влияют на baseline веток (§25.1, ревью B2).
 func (c *cycle) syncTags(ctx context.Context) {
-	localTags, err := c.repo.Tags()
+	localTags, err := c.repo.Tags(ctx)
 	if err != nil {
 		c.critical(stageTags, fmt.Errorf("чтение локальных тегов: %w", err))
 		return

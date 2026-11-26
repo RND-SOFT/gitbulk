@@ -18,7 +18,7 @@ func TestUpdateRefsBatchAndReaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateRefs: %v", err)
 	}
-	heads, err := r.Heads()
+	heads, err := r.Heads(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestUpdateRefsBatchAndReaders(t *testing.T) {
 	if _, ok := heads["service-head"]; ok {
 		t.Fatalf("служебный ref попал в Heads: %v", heads)
 	}
-	base, err := r.Baselines("up")
+	base, err := r.Baselines(context.Background(), "up")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestUpdateRefsBatchAndReaders(t *testing.T) {
 		t.Fatalf("Baselines[main] = %s, ожидался %s", base["main"], tips["main"])
 	}
 	// TrackingHeads для remote без данных — пустой map, не ошибка
-	tr, err := r.TrackingHeads("ghost")
+	tr, err := r.TrackingHeads(context.Background(), "ghost")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestUpdateRefsUpdateExisting(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpdateRefs с корректным Old: %v", err)
 	}
-	heads, _ := r.Heads()
+	heads, _ := r.Heads(context.Background())
 	if heads["main"] != tips["feature"] {
 		t.Fatalf("Heads[main] = %s, ожидался %s", heads["main"], tips["feature"])
 	}
@@ -87,7 +87,7 @@ func TestUpdateRefsCASFailureAtomic(t *testing.T) {
 		t.Fatalf("ошибка без контекста команды: %v", err)
 	}
 	// АТОМАРНОСТЬ (§25.6): ничего из транзакции не применено
-	heads, _ := r.Heads()
+	heads, _ := r.Heads(context.Background())
 	if _, ok := heads["extra"]; ok {
 		t.Fatalf("refs/heads/extra создан несмотря на сбой транзакции: %v", heads)
 	}
@@ -112,7 +112,7 @@ func TestUpdateRefsDelete(t *testing.T) {
 	if err == nil {
 		t.Fatal("ожидалась ошибка CAS-удаления")
 	}
-	heads, _ := r.Heads()
+	heads, _ := r.Heads(context.Background())
 	if _, ok := heads["main"]; !ok {
 		t.Fatal("refs/heads/main удалён несмотря на сбой CAS")
 	}
@@ -123,7 +123,7 @@ func TestUpdateRefsDelete(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("CAS-удаление с верным Old: %v", err)
 	}
-	heads, _ = r.Heads()
+	heads, _ = r.Heads(context.Background())
 	if _, ok := heads["main"]; ok {
 		t.Fatalf("refs/heads/main не удалён: %v", heads)
 	}
@@ -142,7 +142,7 @@ func TestUpdateRefsDeleteNoOld(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("удаление без Old: %v", err)
 	}
-	heads, _ := r.Heads()
+	heads, _ := r.Heads(context.Background())
 	if _, ok := heads["tmp"]; ok {
 		t.Fatalf("refs/heads/tmp не удалён: %v", heads)
 	}
@@ -175,7 +175,7 @@ func TestUpdateRefsInvalidInput(t *testing.T) {
 		}
 	}
 	// после всех отказов refs/heads пуст
-	heads, _ := r.Heads()
+	heads, _ := r.Heads(context.Background())
 	if len(heads) != 0 {
 		t.Fatalf("в refs/heads ничего не должно быть применено: %v", heads)
 	}
@@ -187,7 +187,7 @@ func TestFetchTagCreatesLocalTag(t *testing.T) {
 	if err := r.FetchTag(context.Background(), "up", "v1"); err != nil {
 		t.Fatalf("FetchTag: %v", err)
 	}
-	tags, err := r.Tags()
+	tags, err := r.Tags(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestFetchTagClobberRejected(t *testing.T) {
 	if err := r.FetchTag(context.Background(), "up", "v1"); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := r.Tags()
+	before, _ := r.Tags(context.Background())
 
 	// тег перезаписали на удалённике (аннотированный → лёгкий на другом OID)
 	gittest.MoveTag(t, remote, "v1", string(tips["feature"]))
@@ -218,7 +218,7 @@ func TestFetchTagClobberRejected(t *testing.T) {
 		t.Fatalf("ошибка без контекста команды: %v", err)
 	}
 	// локальный тег не перезаписан
-	after, _ := r.Tags()
+	after, _ := r.Tags(context.Background())
 	if after["v1"] != before["v1"] {
 		t.Fatalf("локальный тег перезаписан: %s != %s", after["v1"], before["v1"])
 	}

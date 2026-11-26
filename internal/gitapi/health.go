@@ -34,8 +34,8 @@ const staleLockAge = 10 * time.Minute
 // в bare-репозитории нет) — незавершённых merge-состояний он не создаёт.
 // Теги (refs/tags) не сканируем: теги никогда не удаляются (§13.6),
 // их lock-файлы не могут быть «остатком отменённой операции».
-func (r *Repo) Health() error {
-	if _, err := r.git(context.Background(), "rev-parse", "--git-dir"); err != nil {
+func (r *Repo) Health(ctx context.Context) error {
+	if _, err := r.git(ctx, "rev-parse", "--git-dir"); err != nil {
 		return fmt.Errorf("git health: репозиторий %s невалиден: %w", r.dir, err)
 	}
 

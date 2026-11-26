@@ -1,6 +1,7 @@
 package gitapi_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func mkTree(t *testing.T, r *gitapi.Repo, entries ...treeEntry) gitapi.Hash {
 // mkCommit — обёртка над CommitTree с проверкой ошибки.
 func mkCommit(t *testing.T, r *gitapi.Repo, tree gitapi.Hash, parents []gitapi.Hash, msg string) gitapi.Hash {
 	t.Helper()
-	h, err := r.CommitTree(tree, parents, msg)
+	h, err := r.CommitTree(context.Background(), tree, parents, msg)
 	if err != nil {
 		t.Fatalf("CommitTree(%s, %v, %q): %v", tree, parents, msg, err)
 	}
@@ -82,7 +83,7 @@ func TestMergeTreeClean(t *testing.T) {
 	r := newTestRepo(t)
 	base, a, b, _, _ := buildHistory(t, r)
 
-	res, err := r.MergeTree(a, b)
+	res, err := r.MergeTree(context.Background(), a, b)
 	if err != nil {
 		t.Fatalf("MergeTree: %v", err)
 	}
@@ -98,7 +99,7 @@ func TestMergeTreeClean(t *testing.T) {
 	}
 
 	// слияние коммита с его предком — чистое, дерево равно дереву коммита
-	resAncestor, err := r.MergeTree(a, base)
+	resAncestor, err := r.MergeTree(context.Background(), a, base)
 	if err != nil {
 		t.Fatalf("MergeTree(a, base): %v", err)
 	}
@@ -114,7 +115,7 @@ func TestMergeTreeClean(t *testing.T) {
 func TestMergeTreeSameCommit(t *testing.T) {
 	r := newTestRepo(t)
 	_, a, _, _, _ := buildHistory(t, r)
-	res, err := r.MergeTree(a, a)
+	res, err := r.MergeTree(context.Background(), a, a)
 	if err != nil {
 		t.Fatalf("MergeTree(a, a): %v", err)
 	}
@@ -130,7 +131,7 @@ func TestMergeTreeConflict(t *testing.T) {
 	r := newTestRepo(t)
 	_, _, _, aConf, bConf := buildHistory(t, r)
 
-	res, err := r.MergeTree(aConf, bConf)
+	res, err := r.MergeTree(context.Background(), aConf, bConf)
 	if err != nil {
 		// Настоящий merge-конфликт (exit 1) — НЕ ошибка уровня gitapi
 		t.Fatalf("merge-конфликт не должен быть ошибкой: %v", err)
@@ -152,14 +153,14 @@ func TestMergeTreeMissingObject(t *testing.T) {
 	// синтаксически корректный, но отсутствующий в репозитории хэш:
 	// exit 1 с пустым stdout — ошибка, а не конфликт
 	fake := gitapi.Hash(strings.Repeat("1", 40))
-	if _, err := r.MergeTree(a, fake); err == nil {
+	if _, err := r.MergeTree(context.Background(), a, fake); err == nil {
 		t.Fatal("ожидалась ошибка: объект отсутствует")
 	}
 }
 
 func TestMergeTreeBadHash(t *testing.T) {
 	r := newTestRepo(t)
-	if _, err := r.MergeTree("zzz", "xxx"); err == nil {
+	if _, err := r.MergeTree(context.Background(), "zzz", "xxx"); err == nil {
 		t.Fatal("ожидалась ошибка валидации хэшей")
 	}
 }
@@ -167,7 +168,7 @@ func TestMergeTreeBadHash(t *testing.T) {
 func TestMergeBaseCommon(t *testing.T) {
 	r := newTestRepo(t)
 	base, a, b, _, _ := buildHistory(t, r)
-	got, ok, err := r.MergeBase(a, b)
+	got, ok, err := r.MergeBase(context.Background(), a, b)
 	if err != nil {
 		t.Fatalf("MergeBase: %v", err)
 	}
@@ -178,7 +179,7 @@ func TestMergeBaseCommon(t *testing.T) {
 		t.Fatalf("MergeBase(a, b) = %s, ожидался %s", got, base)
 	}
 	// коммит с самим собой
-	got, ok, err = r.MergeBase(a, a)
+	got, ok, err = r.MergeBase(context.Background(), a, a)
 	if err != nil || !ok || got != a {
 		t.Fatalf("MergeBase(a, a) = %s ok=%v err=%v, ожидался %s true nil", got, ok, err, a)
 	}
@@ -192,7 +193,7 @@ func TestMergeBaseNoCommon(t *testing.T) {
 	blobY := mkBlob(t, r, "y\n")
 	rootY := mkCommit(t, r, mkTree(t, r, treeEntry{blobY, "y.txt"}), nil, "root-y")
 
-	got, ok, err := r.MergeBase(rootX, rootY)
+	got, ok, err := r.MergeBase(context.Background(), rootX, rootY)
 	if err != nil {
 		// «нет общей базы» — не ошибка
 		t.Fatalf("несвязанные истории не ошибка: %v", err)
@@ -217,7 +218,7 @@ func TestIsAncestor(t *testing.T) {
 		{a, a, true},     // коммит — предок самого себя
 		{a, base, false}, // потомок не предок родителя
 	} {
-		got, err := r.IsAncestor(tc.a, tc.b)
+		got, err := r.IsAncestor(context.Background(), tc.a, tc.b)
 		if err != nil {
 			t.Fatalf("IsAncestor(%s, %s): %v", tc.a, tc.b, err)
 		}
@@ -263,7 +264,7 @@ func TestCommitTree(t *testing.T) {
 		t.Fatalf("в коммите %s нет сообщения:\n%s", c0, body0)
 	}
 	// a — потомок base (структура buildHistory)
-	if ok, err := r.IsAncestor(base, a); err != nil || !ok {
+	if ok, err := r.IsAncestor(context.Background(), base, a); err != nil || !ok {
 		t.Fatalf("IsAncestor(base, a) = %v err=%v, ожидалось true", ok, err)
 	}
 }
@@ -271,10 +272,10 @@ func TestCommitTree(t *testing.T) {
 func TestCommitTreeInvalid(t *testing.T) {
 	r := newTestRepo(t)
 	_, a, _, _, _ := buildHistory(t, r)
-	if _, err := r.CommitTree("not-a-hash", nil, "m"); err == nil {
+	if _, err := r.CommitTree(context.Background(), "not-a-hash", nil, "m"); err == nil {
 		t.Fatal("ожидалась ошибка валидации дерева")
 	}
-	if _, err := r.CommitTree(treeOf(t, r, a), []gitapi.Hash{"bad"}, "m"); err == nil {
+	if _, err := r.CommitTree(context.Background(), treeOf(t, r, a), []gitapi.Hash{"bad"}, "m"); err == nil {
 		t.Fatal("ожидалась ошибка валидации родителя")
 	}
 }
