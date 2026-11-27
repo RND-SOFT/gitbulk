@@ -15,7 +15,8 @@
 ## Сборка
 
 ```bash
-make build          # ./gitbulk
+make build          # ./gitbulk — отладочная сборка (можно dlv)
+make release        # ./gitbulk — оптимизированная сборка (-trimpath)
 # или
 go build -o gitbulk ./cmd/gitbulk
 ```
@@ -23,6 +24,24 @@ go build -o gitbulk ./cmd/gitbulk
 Чистый Go без cgo: `CGO_ENABLED=0 go build -o gitbulk ./cmd/gitbulk` —
 статическая сборка, работает на максимальном числе архитектур без
 внешнего рантайма.
+
+Версия читается из файла `internal/version/VERSION` (в корне — симлинк
+`VERSION` для удобства) и встраивается в бинарник при компиляции через
+`go:embed`; метаданные сборки (коммит, время, версия Go) внедряются
+через ldflags в Makefile/Taskfile (см. `guides/VERSIONING.md`):
+
+```bash
+gitbulk version     # gitbulk 0.1.0 (commit abc1234, built 2026-11-27T18:30 MSK)
+```
+
+## Релизы
+
+Релизный процесс — GitLab CI (`.gitlab-ci.yml`): tests → build (`task dist`
+собирает `dist/gitbulk-linux-amd64` + `dist/checksums.txt`) → ручной
+upload в Generic Package Registry → автоматическое создание GitLab
+Release с тегом `v<VERSION>`. Версия релиза определяется файлом VERSION
+(поднять — отредактировать `internal/version/VERSION`), а не git-тегом:
+джоба upload отклонит повторный релиз той же версии.
 
 ## Запуск
 

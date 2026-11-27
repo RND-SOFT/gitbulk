@@ -3,13 +3,14 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/RnD-Soft/gitbulk/internal/runner"
+	"github.com/RnD-Soft/gitbulk/internal/version"
 )
 
 // captureOutput подменяет точки вывода CLI на буферы.
@@ -233,6 +234,9 @@ func TestHelpOutput(t *testing.T) {
 	}
 }
 
+// TestVersionOutput — команда version печатает ровно одну строку версии
+// по формату гайда VERSIONING §7; в тестовой сборке метаданные — дефолтные
+// (unknown: ldflags внедряются только в Makefile/Taskfile/CI).
 func TestVersionOutput(t *testing.T) {
 	stdout, _ := captureOutput(t)
 	code := Execute([]string{"version"}, Deps{})
@@ -240,11 +244,64 @@ func TestVersionOutput(t *testing.T) {
 		t.Fatalf("код возврата = %d, ожидался 0", code)
 	}
 	out := stdout.String()
-	if !strings.Contains(out, "gitbulk "+Version+"\n") {
-		t.Errorf("version должна печатать «gitbulk %s»: %q", Version, out)
+	want := fmt.Sprintf("gitbulk version %s (commit %s, built %s)\n",
+		version.GetVersion(), version.GetGitCommit(), version.GetBuildTime())
+	if out != want {
+		t.Errorf("version напечатала %q, ожидалось %q", out, want)
 	}
-	if !strings.Contains(out, runtime.Version()) {
-		t.Errorf("version должна печатать версию Go %s: %q", runtime.Version(), out)
+}
+
+// TestShortCommit — коммит длиннее 7 символов усекается; короткие значения
+// (включая unknown и пустую строку) возвращаются как есть.
+func TestShortCommit(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"abc1234", "abc1234"},
+		{"unknown", "unknown"},
+		{"abcdef1234567890", "abcdef1"},
+	}
+	for _, tc := range cases {
+		if got := shortCommit(tc.in); got != tc.want {
+			t.Errorf("shortCommit(%q) = %q, ожидалось %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// TestBuildTimeMSK — время сборки конвертируется в MSK (fixed UTC+3,
+// независимо от локали); неинтерпретируемое значение — как есть, без зоны.
+func TestBuildTimeMSK(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "UTC", in: "2026-10-06T14:58:00Z", want: "2026-10-06T17:58 MSK"},
+		{name: "смещение +02:00", in: "2026-10-06T15:58:00+02:00", want: "2026-10-06T16:58 MSK"},
+		{name: "unknown", in: "unknown", want: "unknown"},
+		{name: "пустое", in: "", want: ""},
+		{name: "мусор", in: "вчера", want: "вчера"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := buildTimeMSK(tc.in); got != tc.want {
+				t.Errorf("buildTimeMSK(%q) = %q, ожидалось %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestVersionLineWithMetadata — VersionLine подставляет укороченный коммит
+// и время сборки, конвертированное в MSK (переменные пакета version
+// восстанавливаются после теста).
+func TestVersionLineWithMetadata(t *testing.T) {
+	origCommit, origTime := version.GitCommit, version.BuildTime
+	t.Cleanup(func() { version.GitCommit, version.BuildTime = origCommit, origTime })
+	version.GitCommit = "abcdef1234567890"
+	version.BuildTime = "2026-10-06T14:58:00Z"
+
+	want := fmt.Sprintf("gitbulk version %s (commit abcdef1, built 2026-10-06T17:58 MSK)", version.GetVersion())
+	if got := VersionLine(); got != want {
+		t.Errorf("VersionLine() = %q, ожидалось %q", got, want)
 	}
 }
 

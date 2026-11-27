@@ -134,3 +134,8 @@ yarn-debug.log*
 
 # go
 /gitbulk
+/bin/
+/dist/
+/coverage.out
+/build.env
+VERSION-*
