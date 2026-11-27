@@ -1,22 +1,3 @@
-# CI: test → build → upload (вручную) → release (автоматически после upload).
-# Релиз определяется файлом VERSION (не git-тегом): версия читается из
-# internal/version/VERSION и встраивается в бинарник при компиляции через
-# go:embed (гайд guides/VERSIONING.md). Build экспортирует версию в
-# dotenv-артефакт: переменные из script в секцию release: не попадают, а из
-# dotenv — попадают и в script, и в release: (проверено на GitLab 18.11).
-# Ручная джоба upload проверяет, что релиза v<VERSION> ещё нет (есть — ошибка,
-# ничего не загружаем) и заливает бинарники в Generic Package Registry;
-# джоба release стартует автоматически после успеха upload и создаёт GitLab
-# Release: тег v<VERSION> — из ref, если его нет (POST /repository/tags для
-# JOB-TOKEN недоступен — тег создаётся только так); существующий релиз —
-# release-cli валит джобу («already exists») — защита от повторного релиза.
-# Пакеты: повторный PUT того же файла в ту же версию допустим, скачивание
-# отдаёт последний загруженный файл (?select=package_file — «перезапись»).
-# см. docs: user/project/releases + user/packages/generic_packages.
-
-# Релизный процесс живёт в branch-пайплайне: джоба release создаёт тег →
-# это push-событие тега → без этого правила GitLab запускал бы tag-пайплайн
-# (test+build гонялись бы повторно на каждый релиз).
 workflow:
   rules:
     - if: $CI_COMMIT_TAG
@@ -26,7 +7,6 @@ workflow:
 stages:
   - tests
   - build
-  - deploy
   - release
 
 # Общий контекст Go-джоб: чистый Go без cgo (кросс-платформенность),
@@ -59,10 +39,7 @@ tests:
       - coverage.out
     expire_in: 1 week
 
-# Сборка дистрибутива (Taskfile, задача dist): dist/gitbulk-linux-amd64 +
-# dist/checksums.txt. build.env — dotenv-артефакт: VERSION из файла
-# становится переменной окружения для джоб upload/release (секция release:
-# файлы читать не умеет).
+
 build:
   extends: .go
   stage: build
@@ -80,8 +57,8 @@ build:
     reports:
       dotenv: build.env
 
-upload:
-  stage: deploy
+release:upload:
+  stage: release
   image: curlimages/curl:8.9.1
   when: manual
   allow_failure: false
@@ -126,12 +103,12 @@ upload:
 # джоба с needs на manual-джобу ждёт её запуска (статус created) и стартует
 # сама после её успеха. Секция release: (release-cli): тег — из ref, если его
 # нет; существующий релиз — джоба падает («already exists»).
-release:
+release:tag:
   stage: release
   image: registry.gitlab.com/gitlab-org/cli:v1.58.0
   needs:
-    - upload
     - build
+    - release:upload
   # script ОБЯЗАТЕЛЕН: без него GitLab считает джобу bridge-джобой (child
   # pipeline) и отвергает ключи image/release («config contains unknown keys»).
   script:
