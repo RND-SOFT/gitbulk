@@ -30,6 +30,10 @@ import (
 // атомарной транзакцией UpdateRefs с CAS (§25.6: «все baseline или ничего»).
 // Пропуск no-op обновлений (новое == текущему) обеспечивает идемпотентность
 // повторных циклов (§16).
+//
+// Dry run: отправка не выполнялась, поэтому неподтверждённые изменения —
+// ожидаемый результат прогона, а не проблема цикла (baseline, разумеется,
+// не обновляется).
 func (c *cycle) verifyAndUpdateBaselines(ctx context.Context) {
 	fresh := make(map[string]map[string]gitapi.Hash, len(c.remotes))
 	for _, r := range c.allRemotes() {
@@ -84,7 +88,7 @@ func (c *cycle) verifyAndUpdateBaselines(ctx context.Context) {
 			} else {
 				// §10.4, §25.2: удаление не завершено — baseline сохраняется.
 				c.baselineNote(name, "не тронут ("+c.finalizeBlockReason(bv, fresh, name)+")")
-				if res.propagated {
+				if res.propagated && !c.dryRun {
 					c.unconfirmedChanges = true // удаление распространено частично/не подтверждено
 				}
 			}
@@ -108,7 +112,7 @@ func (c *cycle) verifyAndUpdateBaselines(ctx context.Context) {
 				}
 			} else {
 				c.baselineNote(name, "не тронут ("+c.confirmBlockReason(bv, fresh, res.localTip, name)+")")
-				if !c.allBaselinesAt(bv, res.localTip) {
+				if !c.dryRun && !c.allBaselinesAt(bv, res.localTip) {
 					c.unconfirmedChanges = true // §19: неподтверждённые изменения
 				}
 			}

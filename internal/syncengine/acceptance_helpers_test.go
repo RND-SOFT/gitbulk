@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
 	"github.com/RnD-Soft/gitbulk/internal/gittest"
 )
@@ -43,14 +42,14 @@ func accDateEnv() []string {
 // buildCfg — конфигурация RunCycle на реальных репозиториях: путь
 // постоянного локального репозитория и произвольное число remote
 // (имя, URL).
-func buildCfg(t *testing.T, local string, remotes ...[2]string) *config.SyncConfig {
+func buildCfg(t *testing.T, local string, remotes ...[2]string) *Config {
 	t.Helper()
-	cfg := &config.SyncConfig{
-		Local:   config.LocalConfig{Path: local},
-		Timeout: "2m",
+	cfg := &Config{
+		Path:    local,
+		Timeout: 2 * time.Minute,
 	}
 	for _, r := range remotes {
-		cfg.Remotes = append(cfg.Remotes, config.Remote{Name: r[0], URL: r[1]})
+		cfg.Remotes = append(cfg.Remotes, Remote{Name: r[0], URL: r[1]})
 	}
 	return cfg
 }
@@ -77,7 +76,7 @@ func accCfgRemotes(remotes map[string]string, names ...string) [][2]string {
 
 // accSetURL — подмена URL remote в конфигурации (эмуляция недоступности
 // §23.10 и её восстановления).
-func accSetURL(t *testing.T, cfg *config.SyncConfig, name, url string) {
+func accSetURL(t *testing.T, cfg *Config, name, url string) {
 	t.Helper()
 	for i, r := range cfg.Remotes {
 		if r.Name == name {
@@ -90,7 +89,7 @@ func accSetURL(t *testing.T, cfg *config.SyncConfig, name, url string) {
 
 // accRun — один полный цикл синхронизации на реальном git; критическая
 // ошибка цикла (§15.4) — фейл теста.
-func accRun(t *testing.T, cfg *config.SyncConfig) *Report {
+func accRun(t *testing.T, cfg *Config) *Report {
 	t.Helper()
 	rep, err := RunCycle(context.Background(), cfg, testLogger())
 	if err != nil {
@@ -103,7 +102,7 @@ func accRun(t *testing.T, cfg *config.SyncConfig) *Report {
 // например распространение + финализация удаления §23.6), не более max;
 // фейл, если условие не достигнуто. Условие проверяется ПЕРЕД каждым
 // циклом: достигнутое состояние не прогоняется лишний раз.
-func accRunUntil(t *testing.T, cfg *config.SyncConfig, max int, what string, cond func() bool) []*Report {
+func accRunUntil(t *testing.T, cfg *Config, max int, what string, cond func() bool) []*Report {
 	t.Helper()
 	var reps []*Report
 	for i := 0; i < max && !cond(); i++ {

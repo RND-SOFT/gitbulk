@@ -1,14 +1,34 @@
-workdir: repositories
+# Конфигурация gitbulk — список целей синхронизации (repositories).
+#
+# Один запуск = один проход по всем целям (даже если цель одна); для каждой
+# цели в workdir создаётся интеграционный репозиторий.
+# Запуск: gitbulk [--config путь] либо GITBULK_CONFIG='{"repositories": [...]}'
+# (конфигурация в виде JSON в переменной окружения).
+#
+# Режим цели (twoway):
+#   true  — полноценная интеграция: репозиторий "git" и все mirrors
+#           равноправны, изменения объединяются, ведётся baseline;
+#   false — bare-клон "git" в workdir и push его веток и тегов в mirrors.
+#
+# Каталог цели в workdir — каноническое имя из "git:" (нижний регистр, без
+# протокола и расширения, не-буквы/цифры -> "_"):
+#   git@br.rnds.pro:ruby/lusnoc.git      -> repos/br_rnds_pro_ruby_lusnoc
+#   https://gitverse.ru/rndsoft/lusnoc   -> repos/gitverse_ru_rndsoft_lusnoc
+
+workdir: repos  # необязательное, если не задано, по умолчанию значение "repos"
+twoway: true    # необязательное. по умолчанию true. Это значение применяется ко всем целям в "repositories"
+log_level: info # уровень логирования: debug, info(default), warn, error; опционально;
+timeout: 1m     # таймаут сетевых git-команд, опционально (default 15m)
+
 repositories:
-  - git: git@br.rnds.pro:ruby/lusnoc.git
+  - git: git@br.rnds.pro:ruby/lusnoc.git      # базовый репозиторий для случая twoway=false
+    twoway: false # необязательно, если не задано используется twoway верхнего уровня
     mirrors:
       - git@gitflic.ru:rndsoft/lusnoc.git
       - git@github.com:RND-SOFT/lusnoc.git
       - git@gitverse.ru:rndsoft/lusnoc.git
-      
-  - git: git@br.rnds.pro:ruby/worker_killer.git
+
+  - git: git@br.rnds.pro:ruby/worker_killer.git # если для данной цели twoway=true то репозиторий в "git:" рассматривается вместе/одинаково со всеми mirrors
     mirrors:
       - git@gitflic.ru:rndsoft/worker-killer.git
       - git@github.com:RND-SOFT/worker_killer.git
-
-

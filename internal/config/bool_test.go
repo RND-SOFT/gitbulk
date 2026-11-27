@@ -28,7 +28,7 @@ func TestParseTolerantBool(t *testing.T) {
 		{"n", false, true},
 		{"0", false, true},
 		{"off", false, true},
-		{"", false, true}, // пустая строка — как blank в ruby
+		{"", false, true}, // пустая строка
 		{"  true  ", true, true},
 		{"maybe", false, false},
 		{"2", false, false},
@@ -70,7 +70,7 @@ func TestTolerantBoolUnmarshalYAML(t *testing.T) {
 		{`twoway: "0"`, false},
 		{`twoway: 1`, true},
 		{`twoway: 0`, false},
-		{`twoway:`, false}, // null → false, как nil в ruby
+		{`twoway:`, false}, // null → false
 	}
 	for _, tc := range cases {
 		var s struct {

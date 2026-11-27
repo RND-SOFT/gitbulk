@@ -93,6 +93,8 @@ type Report struct {
 	Baselines []string
 	Issues    []Issue
 	Status    Status
+	// DryRun — цикл выполнен без отправки в remote (Config.DryRun).
+	DryRun bool
 }
 
 // ExitCode — код возврата: 0 SUCCESS, 1 PARTIAL_SUCCESS, 2 FAILED (§19).
@@ -185,6 +187,9 @@ func (c *cycle) logSummary() {
 	log.Info("итог цикла: "+string(rep.Status),
 		phaseAttr(stageReport),
 		slog.String("длительность", rep.FinishedAt.Sub(rep.StartedAt).Round(time.Millisecond).String()))
+	if rep.DryRun {
+		log.Info("dry run: отправка в remote не выполнялась", phaseAttr(stageReport))
+	}
 	log.Info("счётчики",
 		phaseAttr(stageReport),
 		slog.Int("веток", cnt.Branches),

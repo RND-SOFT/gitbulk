@@ -8,14 +8,6 @@ import (
 // описание своих ENV-переменных (печатается в конце справки).
 const envHelpKey = "gitbulk/env-help"
 
-const envHelpMirror = `  GITBULK_CONFIG   путь к gitbulk.yml (по умолчанию ./gitbulk.yml)
-  GITBULK_DRYRUN   dry run (толерантный bool: true/yes/y/1/on/t)
-  GITBULK_TWOWAY   экспериментальный двусторонний режим
-  LOG_LEVEL        уровень логирования: debug, info, warn, error`
-
-const envHelpSync = `  GITBULK_SYNC_CONFIG  путь к gitbulk.sync.yml (по умолчанию ./gitbulk.sync.yml)
-  LOG_LEVEL            уровень логирования: debug, info, warn, error`
-
 // usageTemplate — русскоязычный usage: без ANSI-пестроты, флаги выровнены
 // средствами pflag (FlagUsages), в конце — ENV-переменные команды.
 //
@@ -66,7 +58,7 @@ func newHelpCommand() *cobra.Command {
 		Short: "Справка по команде",
 		Long: `Справка по командам gitbulk.
 
-Без аргументов печатает общую справку; «gitbulk help sync» — справку по sync.`,
+Без аргументов печатает общую справку; «gitbulk help version» — справку по version.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			target, _, err := cmd.Root().Find(args)
 			if target == nil || err != nil {

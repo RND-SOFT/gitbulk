@@ -72,6 +72,9 @@ func (c *cycle) syncTags(ctx context.Context) {
 				}
 				switch roid, has := remoteTags[r][tag]; {
 				case !has:
+					if c.dryRunSkip(logAttrs(stageTags, r, "", tag), "git push %s refs/tags/%s", r, tag) {
+						continue
+					}
 					if err := c.repo.PushTag(ctx, r, tag); err != nil {
 						c.addIssue(Issue{
 							Remote:  r,
@@ -150,6 +153,9 @@ func (c *cycle) syncTags(ctx context.Context) {
 			}
 			if _, has := remoteTags[r][tag]; has {
 				continue // тег уже есть
+			}
+			if c.dryRunSkip(logAttrs(stageTags, r, "", tag), "git push %s refs/tags/%s", r, tag) {
+				continue
 			}
 			if err := c.repo.PushTag(ctx, r, tag); err != nil {
 				c.addIssue(Issue{

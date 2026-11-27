@@ -25,7 +25,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
 	"github.com/RnD-Soft/gitbulk/internal/logging"
 )
@@ -382,18 +381,18 @@ type discardWriter struct{}
 func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 // testRemotes — конфигурация N равноправных remote (§2.1).
-func testRemotes(names ...string) []config.Remote {
-	out := make([]config.Remote, 0, len(names))
+func testRemotes(names ...string) []Remote {
+	out := make([]Remote, 0, len(names))
 	for _, n := range names {
-		out = append(out, config.Remote{Name: n, URL: "fake://" + n})
+		out = append(out, Remote{Name: n, URL: "fake://" + n})
 	}
 	return out
 }
 
 // runFakeCycle — исполнение полного цикла на моке (обход gitapi.Open).
-func runFakeCycle(t *testing.T, repo *fakeRepo, remotes []config.Remote) (*Report, error) {
+func runFakeCycle(t *testing.T, repo *fakeRepo, remotes []Remote) (*Report, error) {
 	t.Helper()
-	cfg := &config.SyncConfig{Local: config.LocalConfig{Path: "/tmp/fake-local.git"}, Remotes: remotes}
+	cfg := &Config{Path: "/tmp/fake-local.git", Remotes: remotes}
 	c := newCycle(cfg, testLogger())
 	c.repo = repo
 	defer c.finish()

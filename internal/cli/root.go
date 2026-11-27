@@ -11,13 +11,17 @@ import (
 
 	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/logging"
+	"github.com/RnD-Soft/gitbulk/internal/runner"
 )
 
-// Дефолтные пути конфигураций: legacy — как в ruby-версии, sync — по спецификации (§17).
-const (
-	defaultLegacyConfig = "./gitbulk.yml"
-	defaultSyncConfig   = "./gitbulk.sync.yml"
-)
+// defaultConfig — источник конфигурации по умолчанию.
+const defaultConfig = "./gitbulk.yml"
+
+// envHelp — переменные окружения команды (печатается в конце справки).
+const envHelp = `  GITBULK_CONFIG   путь к gitbulk.yml (по умолчанию ./gitbulk.yml) или конфигурация в виде JSON
+  GITBULK_DRYRUN   dry run (true/yes/y/1/on/t): ничего не отправлять в remote
+  LOG_LEVEL        уровень логирования: debug, info, warn, error (сильнее log_level из конфигурации)
+  GITBULK_REPOS    выставляется утилитой: абсолютный путь workdir — для внешних скриптов и хуков`
 
 // setEnvHelp — записывает текст ENV-переменных в аннотацию команды;
 // справка печатает его в конце usage-блока.
@@ -28,26 +32,51 @@ func setEnvHelp(cmd *cobra.Command, text string) {
 	cmd.Annotations[envHelpKey] = text
 }
 
-// newRootCommand собирает корневую команду. Запуск без подкоманды —
-// legacy-режим зеркалирования: поведение ruby-версии, где подкоманд не было.
-func newRootCommand(deps Deps, log *slog.Logger) (*cobra.Command, error) {
+// newRootCommand собирает корневую команду. У gitbulk единственный режим
+// работы: обход целей конфигурации (список repositories, даже если там один
+// элемент); подкоманды — только служебные version и help.
+func newRootCommand(deps Deps) (*cobra.Command, error) {
+	dryrun, err := envBool("GITBULK_DRYRUN")
+	if err != nil {
+		return nil, err
+	}
+
 	root := &cobra.Command{
 		Use:   "gitbulk",
 		Short: "Синхронизация нескольких Git-репозиториев",
 		Long: `gitbulk — утилита синхронизации нескольких Git-репозиториев.
 
-Запуск без подкоманды (или подкоманда mirror) выполняет legacy-режим
-зеркалирования по конфигурации gitbulk.yml — CLI, флаги и ENV
-совместимы с предыдущей ruby-версией утилиты.
+Конфигурация (gitbulk.yml) задаёт список целей repositories. Для каждой
+цели в workdir создаётся интеграционный репозиторий и выполняется ОДИН
+цикл, после чего утилита завершается. Периодический запуск — извне (cron).
 
-Подкоманда sync включает режим синхронизации по спецификации: один
-постоянный локальный репозиторий и произвольное число равноправных
-удалённых репозиториев (gitbulk.sync.yml).`,
-		Example: `  gitbulk                                     # зеркалирование по ./gitbulk.yml
+Режим цели задаётся в конфигурации полем twoway (по умолчанию true):
+  true  — git и mirrors равноправны: изменения объединяются, ветки и теги
+          синхронизируются, удаления распространяются, ведётся baseline;
+  false — git базовый: его ветки и теги доставляются в mirrors.
+
+Коды возврата: 0 — все цели обработаны; 1 — есть цели с ошибками;
+2 — ошибка использования, конфигурации или окружения.`,
+		Example: `  gitbulk                                     # один цикл по ./gitbulk.yml
   gitbulk --config /etc/gitbulk/gitbulk.yml
-  gitbulk --dryrun --twoway
-  GITBULK_DRYRUN=yes gitbulk                  # dry run через ENV`,
-		RunE: runMirrorE(deps, log),
+  gitbulk --dryrun                             # ничего не отправлять в remote
+  GITBULK_CONFIG='{"repositories": [{"git": "git@br.rnds.pro:ruby/lusnoc.git"}]}' gitbulk`,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if deps.Run == nil {
+				return cliUsageError(errors.New("зависимость Run не настроена"))
+			}
+			level, explicit, err := resolveLogLevel(cmd)
+			if err != nil {
+				return cliUsageError(err)
+			}
+			code, err := deps.Run(cmd.Context(), runner.Options{
+				Config:           flagString(cmd, "config"),
+				DryRun:           flagBool(cmd, "dryrun"),
+				LogLevel:         level,
+				LogLevelExplicit: explicit,
+			})
+			return depsResult(code, err)
+		},
 		// SilenceUsage/SilenceErrors: usage печатаем только сами (см. Execute),
 		// бизнес-ошибки не должны сопровождаться простынёй использования.
 		SilenceUsage:  true,
@@ -58,109 +87,47 @@ func newRootCommand(deps Deps, log *slog.Logger) (*cobra.Command, error) {
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetHelpCommand(newHelpCommand())
 
-	if err := addMirrorFlags(root); err != nil {
-		return nil, err
-	}
-	setEnvHelp(root, envHelpMirror)
+	// Приоритет «флаг > ENV > дефолт»: дефолт флага берётся из ENV при
+	// регистрации, явный флаг всегда перекрывает дефолт.
+	root.Flags().String("config", envString("GITBULK_CONFIG", defaultConfig),
+		"путь к gitbulk.yml или JSON-конфигурация (ENV: GITBULK_CONFIG)")
+	root.Flags().Bool("dryrun", dryrun,
+		"dry run: ничего не отправлять в remote (ENV: GITBULK_DRYRUN)")
+	root.Flags().Bool("debug", false,
+		"подробное логирование (ENV: LOG_LEVEL=debug)")
+	root.Flags().BoolP("help", "h", false, "справка по gitbulk")
+	setEnvHelp(root, envHelp)
 
-	mirror := &cobra.Command{
-		Use:   "mirror",
-		Short: "Legacy-режим зеркалирования (gitbulk.yml)",
-		Long: `Legacy-режим зеркалирования — явный аналог запуска без подкоманды.
-
-Читает конфигурацию gitbulk.yml: для каждого репозитория git выполняется
-fetch/clone и push во все mirrors.`,
-		Example: `  gitbulk mirror --config /etc/gitbulk/gitbulk.yml
-  gitbulk mirror --dryrun`,
-		RunE:          runMirrorE(deps, log),
-		Args:          cobra.NoArgs,
-		SilenceUsage:  true,
-		SilenceErrors: true,
-	}
-	if err := addMirrorFlags(mirror); err != nil {
-		return nil, err
-	}
-	setEnvHelp(mirror, envHelpMirror)
-
-	syncCmd := newSyncCommand(deps, log)
-
-	root.AddCommand(mirror, syncCmd, newVersionCommand())
+	root.AddCommand(newVersionCommand())
 	applyTemplates(root)
 	return root, nil
 }
 
-// addMirrorFlags — флаги legacy-режима; имена 1-в-1 с ruby-версией
-// (--config, --dryrun, --twoway, --debug).
-//
-// Приоритет «флаг > ENV > дефолт» реализован так: дефолт флага берётся
-// из ENV при регистрации, а явный флаг всегда перекрывает дефолт
-// (признак pflag .Changed проверяется неявно — значение флага уже
-// либо взято из ENV, либо введено пользователем).
-func addMirrorFlags(cmd *cobra.Command) error {
-	dryrun, err := envBool("GITBULK_DRYRUN")
-	if err != nil {
-		return err
-	}
-	twoway, err := envBool("GITBULK_TWOWAY")
-	if err != nil {
-		return err
-	}
-	f := cmd.Flags()
-	f.String("config", envString("GITBULK_CONFIG", defaultLegacyConfig),
-		"путь к конфигурации gitbulk.yml (ENV: GITBULK_CONFIG)")
-	f.Bool("dryrun", dryrun,
-		"dry run: печатать команды, ничего не выполнять (ENV: GITBULK_DRYRUN)")
-	f.Bool("twoway", twoway,
-		"экспериментальный двусторонний режим (ENV: GITBULK_TWOWAY)")
-	f.Bool("debug", false,
-		"подробное логирование (ENV: LOG_LEVEL=debug)")
-	return nil
-}
-
-// runMirrorE — общий RunE корня и подкоманды mirror.
-func runMirrorE(deps Deps, log *slog.Logger) func(cmd *cobra.Command, args []string) error {
-	return func(cmd *cobra.Command, _ []string) error {
-		level, err := resolveLogLevel(cmd)
-		if err != nil {
-			return cliUsageError(err)
-		}
-		if deps.RunMirror == nil {
-			return cliUsageError(errors.New("зависимость RunMirror не настроена"))
-		}
-		o := MirrorOptions{
-			ConfigPath: flagString(cmd, "config"),
-			DryRun:     flagBool(cmd, "dryrun"),
-			TwoWay:     flagBool(cmd, "twoway"),
-			LogLevel:   level,
-		}
-		code, err := deps.RunMirror(cmd.Context(), o)
-		return depsResult(log, code, err)
-	}
-}
-
-// resolveLogLevel — приоритет: явный --debug > ENV LOG_LEVEL > info.
+// resolveLogLevel — приоритет: явный --debug > ENV LOG_LEVEL > не задан
+// (explicit=false: уровень берётся из log_level конфигурации, а при его
+// отсутствии — info).
 //
 // ENV разбирается строго: мусорное значение лучше уронить запуск сразу,
 // чем молча логировать не на том уровне.
-func resolveLogLevel(cmd *cobra.Command) (slog.Level, error) {
+func resolveLogLevel(cmd *cobra.Command) (level slog.Level, explicit bool, err error) {
 	if cmd.Flags().Changed("debug") {
 		debug, err := cmd.Flags().GetBool("debug")
 		if err != nil {
-			return slog.LevelInfo, err
+			return slog.LevelInfo, false, err
 		}
 		if debug {
-			return slog.LevelDebug, nil
+			return slog.LevelDebug, true, nil
 		}
-		// --debug=false — уважаем ENV/дефолт ниже.
+		// --debug=false — уважаем ENV ниже.
 	}
 	if v, ok := os.LookupEnv("LOG_LEVEL"); ok && strings.TrimSpace(v) != "" {
 		level, err := logging.ParseLevel(v)
 		if err != nil {
-			return slog.LevelInfo, fmt.Errorf("LOG_LEVEL: %w", err)
+			return slog.LevelInfo, false, fmt.Errorf("LOG_LEVEL: %w", err)
 		}
-		return level, nil
+		return level, true, nil
 	}
-	return slog.LevelInfo, nil
+	return slog.LevelInfo, false, nil
 }
 
 // envString — строковая ENV; пустое/пробельное значение считается незаданным.
@@ -173,7 +140,7 @@ func envString(key, def string) string {
 	return def
 }
 
-// envBool — толерантный ENV-bool (true/yes/y/1/on/t, как ruby to_bool).
+// envBool — толерантный ENV-bool (true/yes/y/1/on/t).
 // Мусорное значение — ошибка запуска: для dryrun «молчаливый false» опасен
 // (утилита начала бы реальные push).
 func envBool(key string) (bool, error) {

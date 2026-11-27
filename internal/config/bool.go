@@ -7,14 +7,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TolerantBool — bool из YAML, принимающий кроме настоящего булева значения
-// строку в духе ruby-метода to_bool: true/yes/y/1/on/t и false/no/n/0/off/f
-// (регистронезависимо). Нужно для обратной совместимости с ruby-конфигами,
-// где twoway: 'yes' — строка, а не YAML-bool.
+// TolerantBool — булево значение конфигурации: кроме настоящего булева
+// принимается строка true/yes/y/1/on/t и false/no/n/0/off/f
+// (регистронезависимо) — удобно и для YAML, и для JSON, и для ENV.
 type TolerantBool bool
 
 // ParseTolerantBool разбирает толерантное булево значение из строки.
-// Пустая строка — false (как nil/blank в ruby), мусор — ошибка.
+// Пустая строка — false, мусор — ошибка.
 func ParseTolerantBool(s string) (bool, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "true", "t", "yes", "y", "1", "on":
@@ -31,7 +30,8 @@ func (b *TolerantBool) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.ScalarNode {
 		return fmt.Errorf("ожидалось скалярное булево значение, получен %s (строка %d)", nodeKind(node.Kind), node.Line)
 	}
-	// Явный null (twoway:) трактуется как false — как nil в ruby.
+	// Явный null (twoway:) трактуется как false. Для необязательных полей
+	// (тип *TolerantBool) null означает «не задано» и сюда не попадает.
 	if node.Tag == "!!null" {
 		*b = false
 		return nil

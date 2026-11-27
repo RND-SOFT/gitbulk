@@ -9,88 +9,90 @@
 //     через узкий интерфейс gitRepo (обёртка над gitapi.Repo; в тестах
 //     подменяется моком);
 //   - report.go — отчёт цикла (§19);
-//   - engine.go — оркестрация цикла (§5) и режимы запуска.
+//   - engine.go — оркестрация цикла (§5).
 package syncengine
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
-	"github.com/RnD-Soft/gitbulk/internal/logging"
 )
 
-// Коды возврата режима sync (§19).
+// Коды возврата цикла (§19).
 const (
 	exitSuccess = 0 // SUCCESS
 	exitPartial = 1 // PARTIAL_SUCCESS
 	exitFailed  = 2 // FAILED
 )
 
-// Options — параметры режима sync на уровне Run.
-type Options struct {
-	// LogLevel — уровень логирования, уже разобранный уровнем выше (CLI/ENV).
-	LogLevel slog.Level
+// Config — вход цикла: интеграционный репозиторий и его remote.
+type Config struct {
+	// Path — каталог постоянного локального bare-репозитория (точка
+	// интеграции). Создаётся при отсутствии.
+	Path string
+	// Remotes — равноправные удалённые репозитории; не менее одного.
+	Remotes []Remote
+	// Timeout — таймаут сетевых git-команд; 0 — gitapi.DefaultNetworkTimeout.
+	Timeout time.Duration
+	// DryRun — ничего не отправлять в remote: push, удаление ветки и
+	// отправка тега только логируются (с префиксом DRYRUN). Fetch и
+	// локальная интеграция выполняются как обычно.
+	DryRun bool
 }
 
-// Run — работа режима sync (§3.1): загрузка конфигурации, логгер и ОДИН
-// цикл синхронизации, после которого утилита завершается с кодом возврата:
-// 0 SUCCESS, 1 PARTIAL_SUCCESS, 2 FAILED (§19).
-//
-// Периодический запуск — вне ответственности утилиты: расписание задаёт
-// внешнее окружение (например, системный cron). Параллельных запусков
-// не предполагается (§3.1). Контекст — механизм graceful-остановки
-// (SIGINT/SIGTERM приходит из cli).
-func Run(ctx context.Context, cfgPath string, o Options) (int, error) {
-	// Уровень передан уже разобранным; обратная конвертация в имя уровня
-	// (промежуточные уровни slog срезаются до info — см. logging.ParseLevel).
-	log := logging.New(o.LogLevel.String(), os.Stdout)
+// Remote — один удалённый репозиторий цели.
+type Remote struct {
+	// Name — имя remote; становится ref-компонентом:
+	// refs/remotes/<name>/heads/*, refs/sync/baseline/<name>/heads/*.
+	Name string
+	URL  string
+}
 
-	cfg, err := config.LoadSync(cfgPath)
-	if err != nil {
-		log.Error("не удалось загрузить конфигурацию", phaseAttr(stagePrepare),
-			slog.String("конфиг", cfgPath), slog.Any("error", err))
-		return exitFailed, err
+// Validate проверяет вход цикла. Правила имени remote (допустимые символы,
+// «..», суффикс .lock) дополнительно проверяет git-слой при настройке
+// remote; здесь — только структурные инварианты.
+func (c *Config) Validate() error {
+	if strings.TrimSpace(c.Path) == "" {
+		return fmt.Errorf("не задан путь интеграционного репозитория")
 	}
-	if err := cfg.Validate(); err != nil {
-		log.Error("конфигурация некорректна", phaseAttr(stagePrepare),
-			slog.String("конфиг", cfgPath), slog.Any("error", err))
-		return exitFailed, err
+	if len(c.Remotes) == 0 {
+		return fmt.Errorf("требуется хотя бы один удалённый репозиторий")
 	}
-	if err := gitapi.CheckGitVersion(); err != nil {
-		log.Error("проверка версии git не пройдена", phaseAttr(stagePrepare), slog.Any("error", err))
-		return exitFailed, err
-	}
-
-	rep, err := RunCycle(ctx, cfg, log)
-	if rep == nil {
-		return exitFailed, err
-	}
-	code := rep.ExitCode()
-	if err != nil {
-		if ctx.Err() != nil {
-			// Прерывание по сигналу: выполненные операции сохранены (§3.4).
-			log.Info("синхронизация остановлена по сигналу", phaseAttr(stageInterrupt))
-			return code, nil
+	// Имена уникальны без учёта регистра: remote превращается в ref-компонент,
+	// а на case-insensitive файловых системах коллизия имён сломала бы refs.
+	seen := make(map[string]string, len(c.Remotes))
+	for i, r := range c.Remotes {
+		if strings.TrimSpace(r.Name) == "" {
+			return fmt.Errorf("remotes[%d]: не задано имя", i)
 		}
-		log.Error("цикл завершился критической ошибкой", phaseAttr(stageReport), slog.Any("error", err))
-		return code, err
+		lower := strings.ToLower(r.Name)
+		if first, dup := seen[lower]; dup {
+			return fmt.Errorf("remotes[%d]: дубликат имени %q (без учёта регистра совпадает с %q)", i, r.Name, first)
+		}
+		seen[lower] = r.Name
+		if strings.TrimSpace(r.URL) == "" {
+			return fmt.Errorf("remotes[%d]: не задан URL (remote %q)", i, r.Name)
+		}
 	}
-	return code, nil
+	return nil
 }
 
-// RunCycle — один цикл синхронизации (§5). Выделен отдельно для
-// тестируемости: полный цикл на готовом конфиге и логгере.
+// RunCycle — один цикл синхронизации (§5) и выход. Контекст — механизм
+// graceful-остановки (SIGINT/SIGTERM приходит из CLI).
 //
 // Возвращает отчёт (всегда непустой) и ошибку: ошибка ≠ nil только при
-// критическом сбое локального репозитория (§15.4 → статус FAILED) или
-// прерывании по сигналу (статус PARTIAL_SUCCESS с issue «цикл прерван»).
-func RunCycle(ctx context.Context, cfg *config.SyncConfig, log *slog.Logger) (*Report, error) {
+// неверном входе, критическом сбое локального репозитория (§15.4 → статус
+// FAILED) или прерывании по сигналу (статус PARTIAL_SUCCESS с issue
+// «цикл прерван»).
+func RunCycle(ctx context.Context, cfg *Config, log *slog.Logger) (*Report, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	if log == nil {
 		log = slog.Default()
 	}
@@ -99,13 +101,13 @@ func RunCycle(ctx context.Context, cfg *config.SyncConfig, log *slog.Logger) (*R
 
 	// Шаг 1 (§5.1): локальный репозиторий. Open создаёт bare-репозиторий,
 	// отключает gc.auto и устанавливает служебный HEAD (gitapi).
-	repo, err := gitapi.Open(cfg.Local.Path)
+	repo, err := gitapi.Open(cfg.Path)
 	if err != nil {
 		c.critical(stagePrepare, err)
 		return c.rep, err
 	}
 	repo.SetLogger(log)
-	repo.SetNetworkTimeout(cfg.TimeoutDuration())
+	repo.SetNetworkTimeout(cfg.Timeout)
 	c.repo = repo
 
 	rep, err := c.run(ctx)
@@ -135,13 +137,15 @@ type branchResult struct {
 
 // cycle — контекст исполнения одного цикла.
 type cycle struct {
-	cfg  *config.SyncConfig
+	cfg  *Config
 	log  *slog.Logger
 	repo gitRepo
 	ctx  context.Context
 	rep  *Report
+	// dryRun — отправка в remote не выполняется (Config.DryRun).
+	dryRun bool
 
-	remotes  []config.Remote // remote конфигурации, отсортированные по имени
+	remotes  []Remote // remote конфигурации, отсортированные по имени
 	fetchOK  map[string]bool
 	verified map[string]bool
 	// pushBlocked — remote с транспортной ошибкой проверки/отправки в шаге 7
@@ -160,13 +164,14 @@ type cycle struct {
 	finished           bool
 }
 
-func newCycle(cfg *config.SyncConfig, log *slog.Logger) *cycle {
+func newCycle(cfg *Config, log *slog.Logger) *cycle {
 	remotes := slices.Clone(cfg.Remotes)
-	slices.SortFunc(remotes, func(a, b config.Remote) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(remotes, func(a, b Remote) int { return strings.Compare(a.Name, b.Name) })
 	return &cycle{
 		cfg:          cfg,
 		log:          log,
-		rep:          &Report{StartedAt: time.Now()},
+		dryRun:       cfg.DryRun,
+		rep:          &Report{StartedAt: time.Now(), DryRun: cfg.DryRun},
 		remotes:      remotes,
 		fetchOK:      map[string]bool{},
 		verified:     map[string]bool{},
@@ -248,6 +253,27 @@ func (c *cycle) addIssue(iss Issue) {
 	c.log.Warn("проблема синхронизации: "+iss.Message, logAttrs(iss.Stage, iss.Remote, iss.Branch, iss.Tag)...)
 }
 
+// dryRunSkip — dry run (Config.DryRun): отправка в remote (push, удаление
+// ветки, отправка тега) не выполняется, только логируется с префиксом
+// DRYRUN. Возвращает true, если операцию нужно пропустить; счётчики
+// успешных отправок при этом не растут, а неподтверждённые изменения не
+// считаются проблемой (см. verifyAndUpdateBaselines).
+//
+// Dry run не отменяет ЛОКАЛЬНЫЕ операции: интеграция (refs/heads, merge-
+// коммиты) и удаление локальной ветки при распространении удаления
+// выполняются как обычно — это состояние интеграционного репозитория
+// следующего запуска. Baseline обновляется только по реальному
+// подтверждению remote, поэтому в dry run остаётся прежним.
+//
+// attrs — атрибуты записи (logAttrs: phase, remote, ветка/тег).
+func (c *cycle) dryRunSkip(attrs []any, format string, args ...any) bool {
+	if !c.dryRun {
+		return false
+	}
+	c.log.Info("DRYRUN: "+fmt.Sprintf(format, args...), attrs...)
+	return true
+}
+
 // run — исполнение шагов 1–9 цикла (§5) через внедрённый gitRepo.
 // Вызывается из RunCycle (реальный gitapi.Repo) и из тестов (мок).
 func (c *cycle) run(ctx context.Context) (*Report, error) {
@@ -263,7 +289,7 @@ func (c *cycle) run(ctx context.Context) (*Report, error) {
 		c.critical(stagePrepare, err)
 		return c.rep, err
 	}
-	c.log.Info("цикл синхронизации начат", phaseAttr(stagePrepare), slog.String("репозиторий", c.cfg.Local.Path))
+	c.log.Info("цикл синхронизации начат", phaseAttr(stagePrepare), slog.String("репозиторий", c.cfg.Path))
 
 	// Шаг 1 (продолжение): настройка remote (§4.1). Ошибка настройки remote
 	// приравнивается к недоступности: состояние веток UNKNOWN (§6.1, §15.1),

@@ -145,14 +145,18 @@ func (r *Repo) gitStdin(ctx context.Context, stdin string, args ...string) (stri
 }
 
 // userInfoRe — userinfo в URL (user, user:pass, token) — маскируется
-// перед логированием: git печатает URL как есть, и секрет из адреса вида
-// https://user:token@host/... не должен попадать в логи и ошибки.
-var userInfoRe = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@]+@`)
+// перед выводом: git печатает URL как есть, и секрет из адреса вида
+// «https://user:token@example.com/org/repo.git» не должен попадать в логи
+// и ошибки. Всё до ПОСЛЕДНЕГО «@» в части адреса до первого «/» — userinfo
+// по грамматике URL, поэтому пароль, содержащий «@», тоже не утекает.
+var userInfoRe = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/]+@`)
 
-// redactSecrets — замаскировать userinfo URL в строке (логи/ошибки).
+// RedactSecrets маскирует userinfo URL в строке — для логов, ошибок и
+// сообщений: «https://user:token@example.com/o/r.git» → «https://***@example.com/o/r.git».
+//
 // scp-подобные адреса «git@host:path» не маскируются: имя пользователя
 // («git») секретом не является.
-func redactSecrets(s string) string {
+func RedactSecrets(s string) string {
 	return userInfoRe.ReplaceAllString(s, "${1}***@")
 }
 
@@ -167,16 +171,16 @@ type gitExitError struct {
 func (e *gitExitError) Error() string {
 	var b strings.Builder
 	b.WriteString("git ")
-	b.WriteString(redactSecrets(strings.Join(e.args, " ")))
+	b.WriteString(RedactSecrets(strings.Join(e.args, " ")))
 	if e.code >= 0 {
 		fmt.Fprintf(&b, " (код %d)", e.code)
 	}
 	if e.stderr != "" {
 		b.WriteString(": ")
-		b.WriteString(redactSecrets(e.stderr))
+		b.WriteString(RedactSecrets(e.stderr))
 	}
 	if e.stdout != "" {
-		fmt.Fprintf(&b, " [stdout: %s]", redactSecrets(e.stdout))
+		fmt.Fprintf(&b, " [stdout: %s]", RedactSecrets(e.stdout))
 	}
 	return b.String()
 }
@@ -244,8 +248,8 @@ func runGitIO(ctx context.Context, dir string, logger *slog.Logger, stdin string
 
 	logCmd := func(note string) {
 		logger.Debug(note,
-			"cmd", redactSecrets(strings.Join(args, " ")),
-			"stderr", redactSecrets(tail(stderr.String(), errTailLimit)))
+			"cmd", RedactSecrets(strings.Join(args, " ")),
+			"stderr", RedactSecrets(tail(stderr.String(), errTailLimit)))
 	}
 
 	if err != nil {
@@ -258,8 +262,8 @@ func runGitIO(ctx context.Context, dir string, logger *slog.Logger, stdin string
 			}
 			logCmd("git прерван: " + kind)
 			return "", fmt.Errorf("%s git %s: %w (stderr: %s)",
-				kind, redactSecrets(strings.Join(args, " ")), ctxErr,
-				redactSecrets(tail(stderr.String(), errTailLimit)))
+				kind, RedactSecrets(strings.Join(args, " ")), ctxErr,
+				RedactSecrets(tail(stderr.String(), errTailLimit)))
 		}
 		if errors.Is(err, exec.ErrNotFound) {
 			logCmd("git не найден в PATH")

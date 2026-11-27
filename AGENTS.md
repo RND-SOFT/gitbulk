@@ -6,7 +6,7 @@ This document provides guidelines for autonomous coding agents working on this r
 
 ## Суть проекта и его основные характеристики
 
-Сервис должен синхронизировать произвольное количество удалённых Git-репозиториев через один постоянный локальный репозиторий.
+Сервис должен синхронизировать произвольное количество удалённых Git-репозиториев. Конфигурация задаёт список целей (`repositories`); для каждой цели создаётся свой интеграционный репозиторий в `workdir`.
 Сервис должен обеспечивать:
 
 1. Распространение новых веток между всеми репозиториями.
@@ -26,6 +26,7 @@ This document provides guidelines for autonomous coding agents working on this r
 
 Общие (доступ через `glab`):
   - [guides/VERSIONING.md](https://br.rnds.pro/aggredator/infra/guides/-/raw/master/VERSIONING.md) - работа с версиями в Go-проектах
+  - [guides/golang/DESIGN.md](https://br.rnds.pro/aggredator/infra/guides/-/raw/master/golang/DESIGN.md) - ПРАВИЛА дизайна, внешнего вида и отображения 
 
 
 ## Правила
@@ -59,7 +60,7 @@ This document provides guidelines for autonomous coding agents working on this r
 
 - `README.md` - Общее описание целей и задач для данного проекта и правила использования.
 - `PROJECT.md` - функциональная спецификация (источник требований).
-- `ruby/*` - прошлая версия реализованная на ruby - желательно сохранить CLI-команды, ENV и yaml-конфиг
+- `ruby/*` - прошлая версия, реализованная на ruby - справочный материал; актуальные CLI, ENV и формат конфигурации описаны в `README.md`
 
 
 ## Technology Stack

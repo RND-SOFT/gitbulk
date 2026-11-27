@@ -50,7 +50,7 @@ func (r *Repo) EnsureRemote(name, url string) error {
 		return err
 	}
 	if !validRemoteURL(url) {
-		return fmt.Errorf("gitbulk: некорректный URL remote %s: %q", name, url)
+		return fmt.Errorf("gitbulk: некорректный URL remote %s: %q", name, RedactSecrets(url))
 	}
 	ctx := context.Background()
 

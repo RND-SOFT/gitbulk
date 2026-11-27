@@ -18,7 +18,8 @@ import (
 //   - ошибка push блокирует только пару (remote, ветка) (§25.1), остальные
 //     remote продолжают получать ветку.
 //
-// Push всегда без force (гарантия gitapi, §3.3, §11.2).
+// Push всегда без force (гарантия gitapi, §3.3, §11.2). В dry run отправка
+// только логируется (dryRunSkip).
 func (c *cycle) pushBranch(ctx context.Context, bv *branchView, localTip gitapi.Hash) {
 	branch := bv.Name
 	for _, r := range c.okRemotes() {
@@ -71,6 +72,9 @@ func (c *cycle) pushBranch(ctx context.Context, bv *branchView, localTip gitapi.
 			}
 		}
 
+		if c.dryRunSkip(logAttrs(stagePush, r, branch, ""), "git push %s %s:refs/heads/%s", r, localTip, branch) {
+			continue
+		}
 		if err := c.repo.Push(ctx, r, localTip, branch); err != nil {
 			// §11.3, §25.1: блокируется пара (remote, ветка); успешные отправки
 			// в остальные remote сохраняются.
@@ -132,6 +136,9 @@ func (c *cycle) propagateDelete(ctx context.Context, bv *branchView) {
 				Stage:   stageDelete,
 				Message: "конкурентное изменение ветки после fetch: удаление отложено до следующего цикла",
 			})
+			continue
+		}
+		if c.dryRunSkip(logAttrs(stageDelete, r, branch, ""), "git push %s --delete refs/heads/%s", r, branch) {
 			continue
 		}
 		if err := c.repo.PushDelete(ctx, r, branch); err != nil {

@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/RnD-Soft/gitbulk/internal/runner"
 )
 
 // captureOutput подменяет точки вывода CLI на буферы.
@@ -21,136 +23,122 @@ func captureOutput(t *testing.T) (stdout, stderr *bytes.Buffer) {
 	return &out, &errBuf
 }
 
-func TestMirrorDefaults(t *testing.T) {
+// captureRun — Deps с перехватом Options; возвращает указатель на них
+// и признак вызова.
+type captured struct {
+	got    runner.Options
+	called bool
+	code   int
+	err    error
+}
+
+func (c *captured) deps() Deps {
+	return Deps{Run: func(_ context.Context, o runner.Options) (int, error) {
+		c.got, c.called = o, true
+		return c.code, c.err
+	}}
+}
+
+func TestDefaults(t *testing.T) {
 	captureOutput(t)
-	var got MirrorOptions
-	called := false
-	code := Execute(nil, Deps{RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-		got, called = o, true
-		return 0, nil
-	}})
-	if code != 0 {
+	var c captured
+	if code := Execute(nil, c.deps()); code != 0 {
 		t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
 	}
-	if !called {
-		t.Fatal("RunMirror не вызван")
+	if !c.called {
+		t.Fatal("Run не вызван")
 	}
-	if got.ConfigPath != "./gitbulk.yml" {
-		t.Errorf("ConfigPath = %q, ожидался дефолт %q", got.ConfigPath, "./gitbulk.yml")
+	if c.got.Config != "./gitbulk.yml" {
+		t.Errorf("Config = %q, ожидался дефолт %q", c.got.Config, "./gitbulk.yml")
 	}
-	if got.DryRun || got.TwoWay {
-		t.Errorf("DryRun/TwoWay должны быть false по умолчанию: %+v", got)
+	if c.got.DryRun {
+		t.Errorf("DryRun должен быть false по умолчанию: %+v", c.got)
 	}
-	if got.LogLevel != slog.LevelInfo {
-		t.Errorf("LogLevel = %v, ожидался info", got.LogLevel)
+	if c.got.LogLevel != slog.LevelInfo || c.got.LogLevelExplicit {
+		t.Errorf("LogLevel должен быть info и не явным (берётся из конфигурации): %+v", c.got)
 	}
 }
 
-func TestMirrorFlagOverEnvOverDefault(t *testing.T) {
+// TestEnvAndFlagPrecedence — явный флаг сильнее ENV; незаданный флаг
+// берёт ENV.
+func TestEnvAndFlagPrecedence(t *testing.T) {
 	captureOutput(t)
 	t.Setenv("GITBULK_CONFIG", "/from-env.yml")
 	t.Setenv("GITBULK_DRYRUN", "yes")
-	t.Setenv("GITBULK_TWOWAY", "0") // толерантный false из ENV
 
-	var got MirrorOptions
-	code := Execute([]string{"--config", "/from-flag.yml"}, Deps{RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-		got = o
-		return 0, nil
-	}})
-	if code != 0 {
+	var c captured
+	if code := Execute([]string{"--config", "/from-flag.yml"}, c.deps()); code != 0 {
 		t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
 	}
-	// явный флаг сильнее ENV
-	if got.ConfigPath != "/from-flag.yml" {
-		t.Errorf("ConfigPath = %q, ожидался /from-flag.yml (флаг > ENV)", got.ConfigPath)
+	if c.got.Config != "/from-flag.yml" {
+		t.Errorf("Config = %q, ожидался /from-flag.yml (флаг > ENV)", c.got.Config)
 	}
-	// незаданный флаг берёт ENV
-	if !got.DryRun {
+	if !c.got.DryRun {
 		t.Errorf("DryRun = false, ожидался true из ENV GITBULK_DRYRUN=yes")
 	}
-	if got.TwoWay {
-		t.Errorf("TwoWay = true, ожидался false из ENV GITBULK_TWOWAY=0")
+
+	c = captured{}
+	if code := Execute(nil, c.deps()); code != 0 {
+		t.Fatalf("код возврата = %d, ожидался 0", code)
+	}
+	if c.got.Config != "/from-env.yml" {
+		t.Errorf("Config = %q, ожидался /from-env.yml из ENV", c.got.Config)
 	}
 }
 
-func TestMirrorEnvOnly(t *testing.T) {
+// TestEnvInlineJSON — GITBULK_CONFIG может содержать саму конфигурацию
+// (JSON), а не путь: CLI передаёт её как есть.
+func TestEnvInlineJSON(t *testing.T) {
 	captureOutput(t)
-	t.Setenv("GITBULK_CONFIG", "/from-env.yml")
-	t.Setenv("GITBULK_DRYRUN", "on")
+	json := "\n  {\"repositories\": [{\"git\": \"git@br.rnds.pro:ruby/lusnoc.git\",\n   \"mirrors\": [\"git@gitflic.ru:rndsoft/lusnoc.git\"]}]}\n"
+	t.Setenv("GITBULK_CONFIG", json)
 
-	var got MirrorOptions
-	code := Execute(nil, Deps{RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-		got = o
-		return 0, nil
-	}})
-	if code != 0 {
-		t.Fatalf("код возврата = %d, ожидался 0", code)
+	var c captured
+	if code := Execute(nil, c.deps()); code != 0 {
+		t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
 	}
-	if got.ConfigPath != "/from-env.yml" {
-		t.Errorf("ConfigPath = %q, ожидался /from-env.yml из ENV", got.ConfigPath)
-	}
-	if !got.DryRun {
-		t.Errorf("DryRun = false, ожидался true из ENV (on)")
+	if c.got.Config != strings.TrimSpace(json) {
+		t.Errorf("Config = %q, ожидался JSON из ENV (без крайних пробелов)", c.got.Config)
 	}
 }
 
-func TestMirrorSubcommand(t *testing.T) {
+func TestFlags(t *testing.T) {
 	captureOutput(t)
-	var got MirrorOptions
-	called := false
-	code := Execute([]string{"mirror", "--dryrun", "--twoway", "--config", "/m.yml"}, Deps{
-		RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-			got, called = o, true
-			return 0, nil
-		},
-		RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
-			t.Error("RunSync не должен вызываться")
-			return 1, nil
-		},
-	})
-	if code != 0 {
-		t.Fatalf("код возврата = %d, ожидался 0", code)
+	var c captured
+	if code := Execute([]string{"--dryrun", "--debug", "--config", "/m.yml"}, c.deps()); code != 0 {
+		t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
 	}
-	if !called {
-		t.Fatal("RunMirror не вызван")
-	}
-	if !got.DryRun || !got.TwoWay || got.ConfigPath != "/m.yml" {
-		t.Errorf("MirrorOptions = %+v", got)
+	if !c.got.DryRun || c.got.LogLevel != slog.LevelDebug || !c.got.LogLevelExplicit || c.got.Config != "/m.yml" {
+		t.Errorf("Options = %+v", c.got)
 	}
 }
 
 func TestLogLevelPrecedence(t *testing.T) {
 	cases := []struct {
-		name    string
-		args    []string
-		env     string
-		want    slog.Level
-		wantArg string // уточнение только для аргументов
+		name       string
+		args       []string
+		env        string
+		want       slog.Level
+		wantExplic bool
 	}{
-		{name: "дефолт", env: "", want: slog.LevelInfo},
-		{name: "ENV debug", env: "debug", want: slog.LevelDebug},
-		{name: "ENV WARN", env: "WARN", want: slog.LevelWarn},
-		{name: "ENV error", env: "error", want: slog.LevelError},
-		{name: "флаг --debug", args: []string{"--debug"}, env: "warn", want: slog.LevelDebug},
+		{name: "не задан — из конфигурации", env: "", want: slog.LevelInfo, wantExplic: false},
+		{name: "ENV debug", env: "debug", want: slog.LevelDebug, wantExplic: true},
+		{name: "ENV WARN", env: "WARN", want: slog.LevelWarn, wantExplic: true},
+		{name: "ENV error", env: "error", want: slog.LevelError, wantExplic: true},
+		{name: "флаг --debug", args: []string{"--debug"}, env: "warn", want: slog.LevelDebug, wantExplic: true},
+		{name: "--debug=false уступает ENV", args: []string{"--debug=false"}, env: "warn", want: slog.LevelWarn, wantExplic: true},
+		{name: "пустой ENV — не задан", env: "   ", want: slog.LevelInfo, wantExplic: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			captureOutput(t)
-			if tc.env == "" {
-				t.Setenv("LOG_LEVEL", "")
-			} else {
-				t.Setenv("LOG_LEVEL", tc.env)
-			}
-			var got slog.Level
-			code := Execute(tc.args, Deps{RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-				got = o.LogLevel
-				return 0, nil
-			}})
-			if code != 0 {
+			t.Setenv("LOG_LEVEL", tc.env)
+			var c captured
+			if code := Execute(tc.args, c.deps()); code != 0 {
 				t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
 			}
-			if got != tc.want {
-				t.Errorf("LogLevel = %v, ожидался %v", got, tc.want)
+			if c.got.LogLevel != tc.want || c.got.LogLevelExplicit != tc.wantExplic {
+				t.Errorf("LogLevel = %v/%v, ожидался %v/%v", c.got.LogLevel, c.got.LogLevelExplicit, tc.want, tc.wantExplic)
 			}
 		})
 	}
@@ -158,99 +146,53 @@ func TestLogLevelPrecedence(t *testing.T) {
 	t.Run("мусорный LOG_LEVEL — код 2", func(t *testing.T) {
 		captureOutput(t)
 		t.Setenv("LOG_LEVEL", "verbose")
-		code := Execute(nil, Deps{RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-			t.Error("RunMirror не должен вызываться")
-			return 0, nil
-		}})
-		if code != 2 {
+		var c captured
+		if code := Execute(nil, c.deps()); code != 2 {
 			t.Fatalf("код возврата = %d, ожидался 2", code)
+		}
+		if c.called {
+			t.Error("Run не должен вызываться")
 		}
 	})
 }
 
-func TestSyncOptions(t *testing.T) {
-	t.Run("флаги", func(t *testing.T) {
-		captureOutput(t)
-		var got SyncOptions
-		code := Execute([]string{"sync", "--config", "/s.yml", "--debug"}, Deps{
-			RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
-				got = o
-				return 0, nil
-			},
-			RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-				t.Error("RunMirror не должен вызываться")
-				return 1, nil
-			},
-		})
-		if code != 0 {
-			t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
+// TestRemovedCommandsAndFlags — команды mirror/sync, флаг --twoway и ENV
+// GITBULK_TWOWAY удалены: режим задаётся только конфигурацией.
+func TestRemovedCommandsAndFlags(t *testing.T) {
+	captureOutput(t)
+	var c captured
+	for _, args := range [][]string{{"mirror"}, {"sync"}, {"--twoway"}, {"sync", "--config", "x"}} {
+		c = captured{}
+		if code := Execute(args, c.deps()); code != 2 {
+			t.Errorf("%v: код = %d, ожидался 2", args, code)
 		}
-		if got.ConfigPath != "/s.yml" || got.LogLevel != slog.LevelDebug {
-			t.Errorf("SyncOptions = %+v", got)
+		if c.called {
+			t.Errorf("%v: Run не должен вызываться", args)
 		}
-	})
+	}
 
-	t.Run("ENV", func(t *testing.T) {
-		captureOutput(t)
-		t.Setenv("GITBULK_SYNC_CONFIG", "/env-sync.yml")
-		var got SyncOptions
-		code := Execute([]string{"sync"}, Deps{RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
-			got = o
-			return 0, nil
-		}})
-		if code != 0 {
-			t.Fatalf("код возврата = %d, ожидался 0", code)
-		}
-		if got.ConfigPath != "/env-sync.yml" {
-			t.Errorf("ConfigPath = %q, ожидался /env-sync.yml из ENV", got.ConfigPath)
-		}
-	})
-
-	t.Run("дефолт", func(t *testing.T) {
-		captureOutput(t)
-		var got SyncOptions
-		code := Execute([]string{"sync"}, Deps{RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
-			got = o
-			return 0, nil
-		}})
-		if code != 0 {
-			t.Fatalf("код возврата = %d, ожидался 0", code)
-		}
-		if got.ConfigPath != "./gitbulk.sync.yml" {
-			t.Errorf("ConfigPath = %q, ожидался дефолт", got.ConfigPath)
-		}
-	})
-
-	t.Run("неизвестный флаг", func(t *testing.T) {
-		captureOutput(t)
-		// --interval удалён: расписание — вне утилиты (запуск по cron).
-		code := Execute([]string{"sync", "--interval", "1h"}, Deps{RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
-			t.Error("RunSync не должен вызываться")
-			return 0, nil
-		}})
-		if code != 2 {
-			t.Fatalf("код возврата = %d, ожидался 2 (неизвестный флаг)", code)
-		}
-	})
+	// ENV GITBULK_TWOWAY больше ни на что не влияет
+	t.Setenv("GITBULK_TWOWAY", "true")
+	c = captured{}
+	if code := Execute(nil, c.deps()); code != 0 {
+		t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
+	}
+	if !c.called {
+		t.Fatal("Run должен вызываться: GITBULK_TWOWAY — просто посторонняя переменная")
+	}
 }
 
 func TestUnknownCommandAndFlag(t *testing.T) {
 	_, stderr := captureOutput(t)
-	deps := Deps{
-		RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-			t.Error("RunMirror не должен вызываться")
-			return 0, nil
-		},
-		RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
-			t.Error("RunSync не должен вызываться")
-			return 0, nil
-		},
-	}
-	if code := Execute([]string{"несуществующая"}, deps); code != 2 {
+	var c captured
+	if code := Execute([]string{"несуществующая"}, c.deps()); code != 2 {
 		t.Errorf("неизвестная команда: код = %d, ожидался 2", code)
 	}
-	if code := Execute([]string{"--bogus"}, deps); code != 2 {
+	if code := Execute([]string{"--bogus"}, c.deps()); code != 2 {
 		t.Errorf("неизвестный флаг: код = %d, ожидался 2", code)
+	}
+	if c.called {
+		t.Error("Run не должен вызываться при ошибке разбора")
 	}
 	out := stderr.String()
 	if !strings.Contains(out, "gitbulk help") {
@@ -260,39 +202,28 @@ func TestUnknownCommandAndFlag(t *testing.T) {
 
 func TestHelpOutput(t *testing.T) {
 	stdout, _ := captureOutput(t)
-	code := Execute([]string{"help"}, Deps{})
-	if code != 0 {
+	if code := Execute([]string{"help"}, Deps{}); code != 0 {
 		t.Fatalf("код возврата = %d, ожидался 0", code)
 	}
 	help := stdout.String()
-	for _, want := range []string{"mirror", "sync", "version", "GITBULK_CONFIG", "ПРИМЕРЫ", "ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ", "LOG_LEVEL"} {
+	for _, want := range []string{"version", "GITBULK_CONFIG", "GITBULK_DRYRUN", "LOG_LEVEL", "GITBULK_REPOS",
+		"--config", "--dryrun", "ПРИМЕРЫ", "ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ", "gitbulk.yml", "ошибка использования"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("справка не содержит %q:\n%s", want, help)
 		}
 	}
-
-	stdout, _ = captureOutput(t)
-	code = Execute([]string{"help", "sync"}, Deps{})
-	if code != 0 {
-		t.Fatalf("код возврата = %d, ожидался 0", code)
-	}
-	syncHelp := stdout.String()
-	for _, want := range []string{"GITBULK_SYNC_CONFIG", "gitbulk.sync.yml"} {
-		if !strings.Contains(syncHelp, want) {
-			t.Errorf("справка sync не содержит %q:\n%s", want, syncHelp)
+	lower := strings.ToLower(help)
+	for _, unwanted := range []string{"gitbulk_twoway", "gitbulk_sync_config", "--twoway", "gitbulk.sync.yml",
+		"legacy", "зеркалирован"} {
+		if strings.Contains(lower, unwanted) {
+			t.Errorf("справка не должна содержать %q:\n%s", unwanted, help)
 		}
 	}
-
-	stdout, _ = captureOutput(t)
-	code = Execute([]string{"help", "mirror"}, Deps{})
-	if code != 0 {
-		t.Fatalf("код возврата = %d, ожидался 0", code)
-	}
-	if !strings.Contains(stdout.String(), "GITBULK_TWOWAY") {
-		t.Errorf("справка mirror не содержит GITBULK_TWOWAY:\n%s", stdout.String())
+	// подкоманды mirror/sync больше не перечисляются
+	if strings.Contains(help, "\n  mirror ") || strings.Contains(help, "\n  sync ") {
+		t.Errorf("справка перечисляет удалённые команды:\n%s", help)
 	}
 
-	// --help эквивалентен help
 	stdout, _ = captureOutput(t)
 	if code := Execute([]string{"--help"}, Deps{}); code != 0 {
 		t.Fatalf("код возврата = %d, ожидался 0", code)
@@ -319,55 +250,43 @@ func TestVersionOutput(t *testing.T) {
 
 func TestDepsExitCodes(t *testing.T) {
 	cases := []struct {
-		name    string
-		code    int
-		err     error
-		wantRet int
+		name string
+		code int
+		err  error
+		want int
 	}{
 		{"успех", 0, nil, 0},
-		{"ошибка с кодом", 2, errFake("модуль в разработке"), 2},
+		{"ошибка с кодом", 2, errFake("конфигурация не читается"), 2},
 		{"ошибка без кода — 1", 0, errFake("сбой"), 1},
 		{"код без ошибки", 1, nil, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			captureOutput(t)
-			got := Execute(nil, Deps{RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-				return tc.code, tc.err
-			}})
-			if got != tc.wantRet {
-				t.Errorf("код возврата = %d, ожидался %d", got, tc.wantRet)
+			c := captured{code: tc.code, err: tc.err}
+			if got := Execute(nil, c.deps()); got != tc.want {
+				t.Errorf("код возврата = %d, ожидался %d", got, tc.want)
 			}
 		})
 	}
 }
 
-func TestMirrorBadEnvBool(t *testing.T) {
+func TestBadEnvBool(t *testing.T) {
 	captureOutput(t)
 	t.Setenv("GITBULK_DRYRUN", "наверное")
-	code := Execute(nil, Deps{RunMirror: func(ctx context.Context, o MirrorOptions) (int, error) {
-		t.Error("RunMirror не должен вызываться при мусорном ENV")
-		return 0, nil
-	}})
-	if code != 2 {
+	var c captured
+	if code := Execute(nil, c.deps()); code != 2 {
 		t.Fatalf("код возврата = %d, ожидался 2", code)
+	}
+	if c.called {
+		t.Error("Run не должен вызываться при мусорном ENV")
 	}
 }
 
-func TestSyncFlagBeatsLegacyDefault(t *testing.T) {
-	// у sync свой --config: ENV legacy-режима не должен на него влиять
+func TestRunNotWired(t *testing.T) {
 	captureOutput(t)
-	t.Setenv("GITBULK_CONFIG", "/legacy.yml")
-	var got SyncOptions
-	code := Execute([]string{"sync"}, Deps{RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
-		got = o
-		return 0, nil
-	}})
-	if code != 0 {
-		t.Fatalf("код возврата = %d, ожидался 0", code)
-	}
-	if got.ConfigPath != "./gitbulk.sync.yml" {
-		t.Errorf("ConfigPath = %q, ожидался sync-дефолт, а не legacy ENV", got.ConfigPath)
+	if code := Execute(nil, Deps{}); code != 2 {
+		t.Fatalf("код возврата = %d, ожидался 2", code)
 	}
 }
 

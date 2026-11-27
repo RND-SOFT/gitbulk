@@ -12,6 +12,7 @@
 
 /ruby/lib/git-repo-sync/sync-projects
 /repositories
+/repos
 /*.gem
 /ruby/*.gem
 

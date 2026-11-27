@@ -6,27 +6,25 @@ package syncengine
 
 import (
 	"context"
-	"log/slog"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
 	"github.com/RnD-Soft/gitbulk/internal/gittest"
 )
 
 // smokeCfg — конфигурация цикла на реальных репозиториях.
-func smokeCfg(t *testing.T, local string, remotes ...[2]string) *config.SyncConfig {
+func smokeCfg(t *testing.T, local string, remotes ...[2]string) *Config {
 	t.Helper()
-	cfg := &config.SyncConfig{
-		Local:   config.LocalConfig{Path: local},
-		Timeout: "2m",
+	cfg := &Config{
+		Path:    local,
+		Timeout: 2 * time.Minute,
 	}
 	for _, r := range remotes {
-		cfg.Remotes = append(cfg.Remotes, config.Remote{Name: r[0], URL: r[1]})
+		cfg.Remotes = append(cfg.Remotes, Remote{Name: r[0], URL: r[1]})
 	}
 	return cfg
 }
@@ -179,32 +177,52 @@ func TestSmokeMergeConflictIsolation(t *testing.T) {
 	}
 }
 
-// TestSmokeRunSingleCycle — публичная точка входа Run: конфиг из файла,
-// одиночный цикл, код возврата 0.
-func TestSmokeRunSingleCycle(t *testing.T) {
+// TestSmokeDryRun — dry run на реальном git: fetch и локальная интеграция
+// выполняются, отправка в remote — нет ( baseline без подтверждения не
+// обновляется); следующий обычный цикл завершает синхронизацию.
+func TestSmokeDryRun(t *testing.T) {
 	remoteA := gittest.NewRemote(t, "a")
 	remoteB := gittest.NewRemote(t, "b")
 	local := filepath.Join(t.TempDir(), "local.git")
+	cfg := smokeCfg(t, local, [2]string{"alpha", remoteA}, [2]string{"beta", remoteB})
+	cfg.DryRun = true
+	log := testLogger()
 
-	path := filepath.Join(t.TempDir(), "gitbulk.sync.yml")
-	body := "local:\n  path: " + local + "\nremotes:\n  - name: alpha\n    url: " + remoteA +
-		"\n  - name: beta\n    url: " + remoteB + "\n"
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	tip := gittest.Seed(t, remoteA, "main", "run-base")
-	code, err := Run(context.Background(), path, Options{LogLevel: slog.LevelError})
+	base := gittest.Seed(t, remoteA, "main", "dry-base")
+	rep, err := RunCycle(context.Background(), cfg, log)
 	if err != nil {
-		t.Fatalf("Run: %v (код %d)", err, code)
+		t.Fatalf("dry run: %v", err)
 	}
-	if code != exitSuccess {
-		t.Fatalf("код = %d, ожидался 0", code)
+	if !rep.DryRun || rep.Status != StatusSuccess {
+		t.Fatalf("dry run: статус %s, DryRun=%v (issues: %v)", rep.Status, rep.DryRun, rep.Issues)
 	}
-	if got := refOf(t, remoteB, "refs/heads/main"); got != string(tip) {
-		t.Fatalf("beta/main = %s, ожидался %s", got, tip)
+	// Локальная интеграция выполнена, отправка — нет.
+	if got := refOf(t, local, "refs/heads/main"); got != string(base) {
+		t.Fatalf("local/main = %s, ожидался %s", got, base)
 	}
-	if got := refOf(t, local, "refs/sync/baseline/alpha/heads/main"); got != string(tip) {
+	if got := refOf(t, remoteB, "refs/heads/main"); got != "" {
+		t.Fatalf("dry run отправил ветку в beta: %s", got)
+	}
+	if got := refOf(t, local, "refs/sync/baseline/alpha/heads/main"); got != "" {
+		t.Fatalf("dry run обновил baseline без подтверждения: %s", got)
+	}
+	if c := rep.Counts; c.Pushes != 0 || c.TagsPushed != 0 {
+		t.Fatalf("счётчики dry run не должны учитывать отправку: %+v", c)
+	}
+
+	// Обычный цикл после dry run завершает синхронизацию.
+	cfg.DryRun = false
+	rep, err = RunCycle(context.Background(), cfg, log)
+	if err != nil {
+		t.Fatalf("цикл после dry run: %v", err)
+	}
+	if rep.Status != StatusSuccess || rep.DryRun {
+		t.Fatalf("статус = %s, DryRun=%v (issues: %v)", rep.Status, rep.DryRun, rep.Issues)
+	}
+	if got := refOf(t, remoteB, "refs/heads/main"); got != string(base) {
+		t.Fatalf("beta/main = %s, ожидался %s", got, base)
+	}
+	if got := refOf(t, local, "refs/sync/baseline/alpha/heads/main"); got != string(base) {
 		t.Fatalf("baseline alpha = %s", got)
 	}
 }

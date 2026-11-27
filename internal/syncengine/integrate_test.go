@@ -5,14 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
 )
 
 // newTestCycle — цикл с моком и успешным fetch заданных remote
 // (для точечных тестов шагов 6/7).
 func newTestCycle(remotes ...string) (*cycle, *fakeRepo) {
-	cfg := &config.SyncConfig{Local: config.LocalConfig{Path: "/tmp/fake-local.git"}, Remotes: testRemotes(remotes...)}
+	cfg := &Config{Path: "/tmp/fake-local.git", Remotes: testRemotes(remotes...)}
 	c := newCycle(cfg, testLogger())
 	f := newFake()
 	c.repo = f

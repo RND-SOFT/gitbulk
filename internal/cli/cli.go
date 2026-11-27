@@ -20,6 +20,7 @@ import (
 	"syscall"
 
 	"github.com/RnD-Soft/gitbulk/internal/logging"
+	"github.com/RnD-Soft/gitbulk/internal/runner"
 )
 
 // Коды возврата. 2 зарезервирован за ошибками использования —
@@ -36,29 +37,14 @@ var (
 	Stderr io.Writer = os.Stderr
 )
 
-// MirrorOptions — параметры legacy-режима зеркалирования (gitbulk.yml).
-type MirrorOptions struct {
-	ConfigPath string
-	DryRun     bool
-	TwoWay     bool
-	LogLevel   slog.Level
-}
-
-// SyncOptions — параметры режима синхронизации (gitbulk.sync.yml).
-type SyncOptions struct {
-	ConfigPath string
-	LogLevel   slog.Level
-}
-
-// Deps — внешние зависимости CLI. Реализации RunMirror (internal/mirror)
-// и RunSync (internal/syncengine) подключаются на следующих этапах.
+// Deps — внешние зависимости CLI. Реализация Run (internal/runner)
+// подключается в main.
 type Deps struct {
-	RunMirror func(ctx context.Context, o MirrorOptions) (int, error)
-	RunSync   func(ctx context.Context, o SyncOptions) (int, error)
+	Run func(ctx context.Context, o runner.Options) (int, error)
 }
 
 // codedError — ошибка с кодом возврата. RunE заворачивает в неё результат
-// Deps-функций, чтобы Execute вернул точный код, а не общее «выполнение не удалось».
+// Deps-функции, чтобы Execute вернул точный код, а не общее «выполнение не удалось».
 type codedError struct {
 	code int
 	err  error
@@ -79,14 +65,12 @@ func cliUsageError(err error) error {
 }
 
 // depsResult — результат Deps-функции: код возврата сохраняется для
-// os.Exit. Ошибку здесь НЕ логируем: реализации RunMirror/RunSync сами
-// логируют все свои ошибки с контекстом (фаза, remote, конфиг) — второй
-// generic-лог её бы продублировал. Ошибке без кода присваивается 1.
-func depsResult(_ *slog.Logger, code int, err error) error {
-	if err != nil {
-		if code <= 0 {
-			code = exitCodeRunError
-		}
+// os.Exit. Ошибку здесь НЕ логируем: реализация Run сама логирует все свои
+// ошибки с контекстом (цель, remote, конфиг) — второй generic-лог её бы
+// продублировал. Ошибке без кода присваивается 1.
+func depsResult(code int, err error) error {
+	if err != nil && code <= 0 {
+		code = exitCodeRunError
 	}
 	if code == exitCodeOK {
 		return nil
@@ -99,12 +83,12 @@ func depsResult(_ *slog.Logger, code int, err error) error {
 // (неизвестная команда/флаг, мусорный ENV).
 //
 // Контекст создаётся через signal.NotifyContext (SIGINT/SIGTERM) и передаётся
-// в Deps-функции. Интервальные циклы и graceful-остановка текущей операции —
-// ответственность реализаций RunMirror/RunSync; CLI лишь даёт механизм отмены.
+// в Deps-функцию. Graceful-остановка текущей цели — ответственность
+// реализации Run; CLI лишь даёт механизм отмены.
 func Execute(args []string, deps Deps) int {
 	log := logging.New("info", Stderr) // лог для сообщений самого CLI
 
-	root, err := newRootCommand(deps, log)
+	root, err := newRootCommand(deps)
 	if err != nil {
 		log.Error("Ошибка запуска", slog.Any("error", err))
 		return exitCodeUsage
@@ -113,8 +97,8 @@ func Execute(args []string, deps Deps) int {
 	root.SetErr(Stderr)
 	root.SetArgs(args)
 
-	// SIGINT/SIGTERM → отмена контекста; реализация RunSync обязана
-	// завершать текущий цикл по отмене, не прерывая git-операции на полпути.
+	// SIGINT/SIGTERM → отмена контекста; реализация Run обязана завершать
+	// текущую цель по отмене, не прерывая git-операции на полпути.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

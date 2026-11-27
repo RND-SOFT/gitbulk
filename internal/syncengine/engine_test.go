@@ -3,19 +3,18 @@ package syncengine
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
 )
 
 // runFakeCycleCtx — цикл на моке с собственным контекстом.
-func runFakeCycleCtx(t *testing.T, ctx context.Context, repo *fakeRepo, remotes []config.Remote) (*Report, error) {
+func runFakeCycleCtx(t *testing.T, ctx context.Context, repo *fakeRepo, remotes []Remote) (*Report, error) {
 	t.Helper()
-	cfg := &config.SyncConfig{Local: config.LocalConfig{Path: "/tmp/fake-local.git"}, Remotes: remotes}
+	cfg := &Config{Path: "/tmp/fake-local.git", Remotes: remotes}
 	c := newCycle(cfg, testLogger())
 	c.repo = repo
 	defer c.finish()
@@ -249,44 +248,139 @@ func TestReportExitCode(t *testing.T) {
 	}
 }
 
-// TestRunConfigErrors — ошибки конфигурации: код 2 и понятная ошибка (§17).
-func TestRunConfigErrors(t *testing.T) {
-	t.Run("нет_файла", func(t *testing.T) {
-		code, err := Run(context.Background(), filepath.Join(t.TempDir(), "нет.yml"), Options{LogLevel: 100})
-		if code != exitFailed || err == nil {
-			t.Fatalf("код=%d err=%v", code, err)
-		}
-		if !strings.Contains(err.Error(), "чтение конфигурации") {
-			t.Fatalf("непонятная ошибка: %v", err)
-		}
-	})
-	t.Run("невалидный", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "bad.yml")
-		body := "local:\n  path: /tmp/x\nremotes:\n  - name: a\n    url: \"\"\n"
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		code, err := Run(context.Background(), path, Options{LogLevel: 100})
-		if code != exitFailed || err == nil {
-			t.Fatalf("код=%d err=%v", code, err)
-		}
-		if !strings.Contains(err.Error(), "remotes[0].url") {
-			t.Fatalf("ошибка без указания места: %v", err)
-		}
-	})
+// TestRunCycleInvalidConfig — неверный вход (нет remote) — ошибка до
+// каких-либо операций с репозиторием.
+func TestRunCycleInvalidConfig(t *testing.T) {
+	dir := t.TempDir()
+	rep, err := RunCycle(context.Background(), &Config{Path: filepath.Join(dir, "local.git")}, nil)
+	if err == nil || rep != nil {
+		t.Fatalf("ожидалась ошибка без отчёта, получены rep=%v err=%v", rep, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "local.git")); !os.IsNotExist(err) {
+		t.Fatalf("репозиторий не должен создаваться при неверном входе: %v", err)
+	}
 }
 
-// TestRunCycleNilLogger — RunCycle устойчив к nil-логгеру.
+// TestRunCycleNilLogger — RunCycle устойчив к nil-логгеру (используется
+// slog.Default()).
 func TestRunCycleNilLogger(t *testing.T) {
+	prev := slog.Default()
+	slog.SetDefault(testLogger())
+	defer slog.SetDefault(prev)
+
 	dir := t.TempDir()
-	cfg := &config.SyncConfig{Local: config.LocalConfig{Path: filepath.Join(dir, "local.git")}}
+	cfg := &Config{Path: filepath.Join(dir, "local.git"), Remotes: testRemotes("alpha")}
 	rep, err := RunCycle(context.Background(), cfg, nil)
 	if err != nil {
 		t.Fatalf("RunCycle: %v", err)
 	}
-	if rep.Status != StatusSuccess {
-		t.Fatalf("пустой цикл (0 remote не бывает по валидации, но прямой вызов): статус %s", rep.Status)
+	// remote не настроен (URL фиктивный) → UNKNOWN, но цикл не критичен.
+	if rep.Status != StatusPartial {
+		t.Fatalf("статус = %s, ожидался PARTIAL_SUCCESS (недоступный remote)", rep.Status)
+	}
+}
+
+// TestCycleDryRun — dry run: локальная интеграция выполняется, отправка
+// (push, удаление, теги) — нет; статус SUCCESS, baseline не обновляется.
+func TestCycleDryRun(t *testing.T) {
+	f := newFake()
+	syncFixture(f)
+	// тег v1 есть только в alpha: в dry run он получается (чтение), но не
+	// отправляется в beta.
+	f.lsTags = map[string]map[string]gitapi.Hash{
+		"alpha": {"v1": "TAG1"},
+		"beta":  {},
+	}
+
+	c := newCycle(&Config{Path: "/tmp/fake-local.git", Remotes: testRemotes("beta", "alpha"), DryRun: true}, testLogger())
+	c.repo = f
+	defer c.finish()
+	rep, err := c.run(context.Background())
+	if err != nil {
+		t.Fatalf("цикл: %v", err)
+	}
+	c.finish() // статус отчёта формируется при завершении цикла
+	if !rep.DryRun || rep.Status != StatusSuccess {
+		t.Fatalf("статус = %s, DryRun=%v (issues: %v)", rep.Status, rep.DryRun, rep.Issues)
+	}
+	// интеграция выполнена локально
+	if f.heads["main"] != "C2" {
+		t.Fatalf("локальная интеграция не выполнена: main=%s", f.heads["main"])
+	}
+	// ничего не отправлено
+	if len(f.pushes) != 0 || len(f.pushDeletes) != 0 || len(f.pushTags) != 0 {
+		t.Fatalf("dry run отправлял в remote: pushes=%v deletes=%v tags=%v", f.pushes, f.pushDeletes, f.pushTags)
+	}
+	if f.tags["v1"] != "TAG1" {
+		t.Fatalf("получение тега (чтение) должно выполняться: tags=%v", f.tags)
+	}
+	if len(f.baselineUpdates()) != 0 {
+		t.Fatalf("baseline обновлён без подтверждения: %v", f.baselineUpdates())
+	}
+	if c.rep.Counts.Pushes != 0 || c.rep.Counts.TagsPushed != 0 {
+		t.Fatalf("счётчики отправки в dry run: %+v", c.rep.Counts)
 	}
 }
 
 var _ = gitapi.Hash("")
+
+// deleteFixture — alpha удалил ветку main, beta не менял её относительно
+// baseline: решение — распространение удаления (§10.1).
+func deleteFixture() *fakeRepo {
+	f := newFake()
+	f.heads["main"] = "C0"
+	f.setTracking("alpha", map[string]gitapi.Hash{})            // alpha удалил ветку
+	f.setTracking("beta", map[string]gitapi.Hash{"main": "C0"}) // beta не менял
+	f.setBaseline("alpha", map[string]gitapi.Hash{"main": "C0"})
+	f.setBaseline("beta", map[string]gitapi.Hash{"main": "C0"})
+	return f
+}
+
+// TestCycleDryRunPropagateDelete — dry run при распространении удаления:
+// удаление на remote не выполняется, локальная ветка удаляется (локальная
+// операция, как и интеграция), baseline сохраняется до подтверждения;
+// следующий обычный цикл завершает удаление.
+func TestCycleDryRunPropagateDelete(t *testing.T) {
+	f := deleteFixture()
+	cfg := &Config{Path: "/tmp/fake-local.git", Remotes: testRemotes("alpha", "beta"), DryRun: true}
+
+	c := newCycle(cfg, testLogger())
+	c.repo = f
+	rep, err := c.run(context.Background())
+	if err != nil {
+		t.Fatalf("dry run: %v", err)
+	}
+	c.finish()
+	if rep.Status != StatusSuccess {
+		t.Fatalf("dry run: статус %s (issues: %v)", rep.Status, rep.Issues)
+	}
+	if len(f.pushDeletes) != 0 {
+		t.Fatalf("dry run не должен удалять ветку на remote: %v", f.pushDeletes)
+	}
+	if _, exists := f.heads["main"]; exists {
+		t.Fatalf("локальная ветка должна быть удалена и в dry run (локальная операция): %s", f.heads["main"])
+	}
+	if len(f.baselineUpdates()) != 0 {
+		t.Fatalf("baseline должен сохраняться до подтверждения: %v", f.baselineUpdates())
+	}
+
+	// Обычный цикл после dry run завершает удаление: push-delete в beta,
+	// baseline удалён после подтверждения отсутствия ветки во всех remote.
+	cfg.DryRun = false
+	c = newCycle(cfg, testLogger())
+	c.repo = f
+	rep, err = c.run(context.Background())
+	if err != nil {
+		t.Fatalf("цикл после dry run: %v", err)
+	}
+	c.finish()
+	if rep.Status != StatusSuccess {
+		t.Fatalf("статус = %s (issues: %v)", rep.Status, rep.Issues)
+	}
+	if len(f.pushDeletes) != 1 || f.pushDeletes[0] != (pair{"beta", "main"}) {
+		t.Fatalf("pushDeletes = %v, ожидался только beta/main", f.pushDeletes)
+	}
+	if n := len(f.baselineUpdates()); n != 2 {
+		t.Fatalf("baseline-refs удалённых: %d, ожидалось 2 (alpha, beta)", n)
+	}
+}
