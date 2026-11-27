@@ -126,3 +126,71 @@ release:tag:
         - name: "checksums (sha256)"
           url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/gitbulk/v${VERSION}/checksums.txt"
           link_type: other
+
+# Публикация релиза на GitHub (https://github.com/RND-SOFT/gitbulk): тег +
+# Release с ассетами (бинарник, чексуммы). Запускается автоматически после
+# release:tag — как она, следом за ручным release:upload: один запуск upload
+# проводит релиз и в GitLab, и на GitHub.
+#
+# Образ golang: в нём есть git (пуш тега) и curl (установка gh из релиза
+# GitHub — так же, как build ставит task). Зеркало GitLab→GitHub переносит
+# только защищённые ветки, теги не доставляет, поэтому тег джоба пушит сама.
+#
+# Требуется CI-переменная GITHUB_TOKEN (masked, protected): fine-grained PAT
+# с доступом только к RND-SOFT/gitbulk и правом Contents: Read and write
+# (теги, релизы, ассеты). Без переменной джоба падает с понятной ошибкой.
+release:github:
+  stage: release
+  image: golang:1.27
+  needs:
+    - build        # артефакты dist/ и VERSION (dotenv)
+    - release:tag  # тег v<VERSION> и GitLab-релиз уже созданы
+  variables:
+    GIT_TERMINAL_PROMPT: "0"   # git без интерактивных вопросов
+  script:
+    - |
+      set -eu
+      case "${VERSION}" in ''|*[!A-Za-z0-9._-]*) echo "invalid VERSION: '${VERSION}'"; exit 1;; esac
+      TAG="v${VERSION}"
+
+      if [ -z "${GITHUB_TOKEN:-}" ]; then
+        echo "ОШИБКА: не задана CI-переменная GITHUB_TOKEN — fine-grained PAT"
+        echo "(RND-SOFT/gitbulk, Contents: Read and write; masked + protected)"
+        exit 1
+      fi
+      export GH_TOKEN="${GITHUB_TOKEN}"
+      export GH_REPO="RND-SOFT/gitbulk"
+
+      # gh — официальный CLI GitHub, версия закреплена (как образы джоб).
+      # Установка из релиза: tarball → /usr/local/bin/gh (аналог task в build).
+      GH_VERSION="2.106.0"
+      curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
+        | tar -xz --strip-components=2 -C /usr/local/bin "gh_${GH_VERSION}_linux_amd64/bin/gh"
+      gh --version
+      # Заодно проверяет токен и связность с api.github.com до остальных шагов.
+      gh auth status || { echo "ОШИБКА: GH_TOKEN невалиден или api.github.com недоступен"; exit 1; }
+
+      # Такого релиза на GitHub быть не должно: повторная публикация той же
+      # версии — ошибка (идемпотентность в духе release:upload). Черновик от
+      # незавершившегося запуска тоже попадает сюда — удалить его вручную.
+      if gh release view "${TAG}" >/dev/null 2>&1; then
+        echo "ОШИБКА: GitHub release ${TAG} уже существует"
+        exit 1
+      fi
+
+      # Тег в GitLab создан джобой release:tag; забираем его и отправляем на
+      # GitHub сами. Имя пользователя в URL не проверяется — аутентифицирует
+      # токен-пароль; GitLab маскирует его в логе. Без force: существующий на
+      # GitHub тег с другим OID — ошибка пуша.
+      git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}"
+      git push "https://x-access-token:${GITHUB_TOKEN}@github.com/RND-SOFT/gitbulk.git" "refs/tags/${TAG}"
+
+      # Notes: статический текст, ниже GitHub допишет автосгенерированный
+      # changelog (--generate-notes). --verify-tag: релиз строго на нашем
+      # теге, а не на HEAD ветки по умолчанию. Ассеты — из задачи dist build.
+      gh release create "${TAG}" dist/gitbulk-linux-amd64 dist/checksums.txt \
+        --title "Release v${VERSION}" \
+        --notes "Gitbulk v${VERSION}. Бинарник (linux/amd64) и чексуммы — в Assets." \
+        --generate-notes \
+        --verify-tag
+      echo "github release ${TAG}: опубликован"

@@ -39,9 +39,16 @@ gitbulk version     # gitbulk 0.1.0 (commit abc1234, built 2026-11-27T18:30 MSK)
 Релизный процесс — GitLab CI (`.gitlab-ci.yml`): tests → build (`task dist`
 собирает `dist/gitbulk-linux-amd64` + `dist/checksums.txt`) → ручной
 upload в Generic Package Registry → автоматическое создание GitLab
-Release с тегом `v<VERSION>`. Версия релиза определяется файлом VERSION
+Release с тегом `v<VERSION>` → автоматическая публикация на GitHub
+([RND-SOFT/gitbulk](https://github.com/RND-SOFT/gitbulk)): джоба
+`release:github` сама отправляет тег (зеркало GitLab→GitHub переносит
+только защищённые ветки) и создаёт GitHub Release с бинарником и
+чексуммами в Assets. Версия релиза определяется файлом VERSION
 (поднять — отредактировать `internal/version/VERSION`), а не git-тегом:
-джоба upload отклонит повторный релиз той же версии.
+джобы upload и release:github отклонят повторный релиз той же версии.
+Для публикации на GitHub нужна CI-переменная `GITHUB_TOKEN` (masked,
+protected): fine-grained PAT, доступ только к RND-SOFT/gitbulk, право
+Contents: Read and write.
 
 ## Запуск
 
