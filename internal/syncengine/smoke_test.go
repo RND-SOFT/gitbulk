@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
@@ -149,7 +148,9 @@ func TestSmokeMergeConflictIsolation(t *testing.T) {
 	if !strings.Contains(rep.Issues[0].Message, "alpha") || !strings.Contains(rep.Issues[0].Message, "beta") {
 		t.Fatalf("issue без участников конфликта: %s", rep.Issues[0].Message)
 	}
-	if !strings.Contains(rep.Issues[0].Message, "КОНФЛИКТ") {
+	// Диагностика git в issue: имя конфликтного файла присутствует в выводе
+	// merge-tree в любой локали (формат записи конфликтов не переводится).
+	if !strings.Contains(rep.Issues[0].Message, "data.txt") {
 		t.Fatalf("issue без диагностики git: %s", rep.Issues[0].Message)
 	}
 
@@ -251,51 +252,3 @@ func TestSmokeUnrelatedHistories(t *testing.T) {
 }
 
 var _ = gitapi.Hash("")
-
-// TestSmokeRunCyclicGraceful — циклический Run: интервал, отмена контекста
-// (SIGINT/SIGTERM) между циклами останавливает утилиту без зависания,
-// выполненные циклы сохраняют результат (§3.1, §3.4).
-func TestSmokeRunCyclicGraceful(t *testing.T) {
-	remoteA := gittest.NewRemote(t, "a")
-	remoteB := gittest.NewRemote(t, "b")
-	local := filepath.Join(t.TempDir(), "local.git")
-
-	path := filepath.Join(t.TempDir(), "gitbulk.sync.yml")
-	body := "local:\n  path: " + local + "\nremotes:\n  - name: alpha\n    url: " + remoteA +
-		"\n  - name: beta\n    url: " + remoteB + "\nschedule: 20ms\n"
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	tip := gittest.Seed(t, remoteA, "main", "cyclic-base")
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		<-time.After(150 * time.Millisecond)
-		cancel()
-	}()
-
-	done := make(chan struct{})
-	code := exitSuccess
-	go func() {
-		defer close(done)
-		code, _ = Run(ctx, path, Options{LogLevel: slog.LevelError})
-	}()
-
-	select {
-	case <-done:
-		// graceful: Run вернулся после отмены, без зависания.
-	case <-time.After(10 * time.Second):
-		t.Fatal("Run не остановился после отмены контекста (завис)")
-	}
-	// Код зависит от того, где застала отмена: между циклами — 0,
-	// посреди цикла — 1 (цикл прерван → PARTIAL_SUCCESS, §3.4). Оба
-	// результата — корректный graceful-stop.
-	if code != exitSuccess && code != exitPartial {
-		t.Fatalf("код = %d, ожидался 0 или 1", code)
-	}
-	// Синхронизация реально выполнялась: коммит добрался до beta.
-	if got := refOf(t, remoteB, "refs/heads/main"); got != string(tip) {
-		t.Fatalf("beta/main = %s, ожидался %s", got, tip)
-	}
-}

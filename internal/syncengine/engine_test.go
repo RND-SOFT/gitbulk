@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/RnD-Soft/gitbulk/internal/config"
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
@@ -247,28 +246,6 @@ func TestReportExitCode(t *testing.T) {
 		if got := r.ExitCode(); got != c.want {
 			t.Fatalf("ExitCode(%s) = %d, ожидался %d", c.status, got, c.want)
 		}
-	}
-}
-
-// TestResolveInterval — приоритет интервалов: CLI > schedule > один цикл.
-func TestResolveInterval(t *testing.T) {
-	cases := []struct {
-		name string
-		o    Options
-		cfg  *config.SyncConfig
-		want time.Duration
-	}{
-		{"cli", Options{Interval: 30 * time.Minute}, &config.SyncConfig{Schedule: "1h"}, 30 * time.Minute},
-		{"schedule", Options{}, &config.SyncConfig{Schedule: "1h"}, time.Hour},
-		{"одиночный", Options{}, &config.SyncConfig{}, 0},
-		{"cli_0_берёт_schedule", Options{Interval: 0}, &config.SyncConfig{Schedule: "15m"}, 15 * time.Minute},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := resolveInterval(c.o, c.cfg); got != c.want {
-				t.Fatalf("resolveInterval = %v, ожидалось %v", got, c.want)
-			}
-		})
 	}
 }
 

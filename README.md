@@ -96,9 +96,11 @@ push по-веточно → синхронизация и восстановл�
 не удаляются) → подтверждение фактического состояния → обновление baseline
 только при подтверждении всеми N remote → отчёт.
 
+Выполняется один цикл, после чего утилита завершается. Периодический
+запуск — извне (например, cron): расписание вне ответственности утилиты.
+
 ```bash
 gitbulk sync                                 # один цикл, ./gitbulk.sync.yml
-gitbulk sync --interval 1h                   # циклы каждый час
 gitbulk sync --config /etc/gitbulk/gitbulk.sync.yml --debug
 ```
 
@@ -115,7 +117,6 @@ remotes:
     url: git@br.rnds.pro:myorg/myrepo.git
   - name: gitlab
     url: git@gitflic.ru:myorg/myrepo.git
-schedule: 1h        # опционально: период циклов (--interval имеет приоритет)
 log_level: info     # опционально: debug/info/warn/error
 timeout: 15m        # опционально: таймаут сетевых git-команд
 ```

@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 // captureOutput подменяет точки вывода CLI на буферы.
@@ -173,7 +172,7 @@ func TestSyncOptions(t *testing.T) {
 	t.Run("флаги", func(t *testing.T) {
 		captureOutput(t)
 		var got SyncOptions
-		code := Execute([]string{"sync", "--config", "/s.yml", "--interval", "90m", "--debug"}, Deps{
+		code := Execute([]string{"sync", "--config", "/s.yml", "--debug"}, Deps{
 			RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
 				got = o
 				return 0, nil
@@ -186,7 +185,7 @@ func TestSyncOptions(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
 		}
-		if got.ConfigPath != "/s.yml" || got.Interval != 90*time.Minute || got.LogLevel != slog.LevelDebug {
+		if got.ConfigPath != "/s.yml" || got.LogLevel != slog.LevelDebug {
 			t.Errorf("SyncOptions = %+v", got)
 		}
 	})
@@ -205,9 +204,6 @@ func TestSyncOptions(t *testing.T) {
 		if got.ConfigPath != "/env-sync.yml" {
 			t.Errorf("ConfigPath = %q, ожидался /env-sync.yml из ENV", got.ConfigPath)
 		}
-		if got.Interval != 0 {
-			t.Errorf("Interval = %v, ожидался 0 (не задан)", got.Interval)
-		}
 	})
 
 	t.Run("дефолт", func(t *testing.T) {
@@ -225,25 +221,15 @@ func TestSyncOptions(t *testing.T) {
 		}
 	})
 
-	t.Run("отрицательный интервал", func(t *testing.T) {
+	t.Run("неизвестный флаг", func(t *testing.T) {
 		captureOutput(t)
-		code := Execute([]string{"sync", "--interval", "-5s"}, Deps{RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
+		// --interval удалён: расписание — вне утилиты (запуск по cron).
+		code := Execute([]string{"sync", "--interval", "1h"}, Deps{RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
 			t.Error("RunSync не должен вызываться")
 			return 0, nil
 		}})
 		if code != 2 {
-			t.Fatalf("код возврата = %d, ожидался 2", code)
-		}
-	})
-
-	t.Run("кривое значение интервала", func(t *testing.T) {
-		captureOutput(t)
-		code := Execute([]string{"sync", "--interval", "5x"}, Deps{RunSync: func(ctx context.Context, o SyncOptions) (int, error) {
-			t.Error("RunSync не должен вызываться")
-			return 0, nil
-		}})
-		if code != 2 {
-			t.Fatalf("код возврата = %d, ожидался 2", code)
+			t.Fatalf("код возврата = %d, ожидался 2 (неизвестный флаг)", code)
 		}
 	})
 }
@@ -291,7 +277,7 @@ func TestHelpOutput(t *testing.T) {
 		t.Fatalf("код возврата = %d, ожидался 0", code)
 	}
 	syncHelp := stdout.String()
-	for _, want := range []string{"GITBULK_SYNC_CONFIG", "--interval", "gitbulk.sync.yml"} {
+	for _, want := range []string{"GITBULK_SYNC_CONFIG", "gitbulk.sync.yml"} {
 		if !strings.Contains(syncHelp, want) {
 			t.Errorf("справка sync не содержит %q:\n%s", want, syncHelp)
 		}

@@ -36,20 +36,16 @@ const (
 type Options struct {
 	// LogLevel — уровень логирования, уже разобранный уровнем выше (CLI/ENV).
 	LogLevel slog.Level
-	// Interval: >0 — циклы с фиксированным интервалом; 0 — интервал берётся
-	// из schedule конфигурации; нигде не задан — один цикл.
-	Interval time.Duration
 }
 
-// Run — полная работа режима sync (§3.1): загрузка конфигурации, логгер,
-// циклы синхронизации. Возвращает код возврата: 0 SUCCESS, 1 PARTIAL_SUCCESS,
-// 2 FAILED (§19).
+// Run — работа режима sync (§3.1): загрузка конфигурации, логгер и ОДИН
+// цикл синхронизации, после которого утилита завершается с кодом возврата:
+// 0 SUCCESS, 1 PARTIAL_SUCCESS, 2 FAILED (§19).
 //
-// Конфигурация читается ОДИН РАЗ перед первым циклом: изменение конфига
-// требует рестарта утилиты. Интервалы: CLI --interval > schedule конфига >
-// одиночный цикл. В циклическом режиме между циклами ожидание тикера
-// с проверкой контекста (graceful SIGINT/SIGTERM — контекст приходит из cli).
-// Возврат — код последнего завершённого цикла.
+// Периодический запуск — вне ответственности утилиты: расписание задаёт
+// внешнее окружение (например, системный cron). Параллельных запусков
+// не предполагается (§3.1). Контекст — механизм graceful-остановки
+// (SIGINT/SIGTERM приходит из cli).
 func Run(ctx context.Context, cfgPath string, o Options) (int, error) {
 	// Уровень передан уже разобранным; обратная конвертация в имя уровня
 	// (промежуточные уровни slog срезаются до info — см. logging.ParseLevel).
@@ -71,54 +67,21 @@ func Run(ctx context.Context, cfgPath string, o Options) (int, error) {
 		return exitFailed, err
 	}
 
-	interval := resolveInterval(o, cfg)
-	if interval > 0 {
-		log.Info("циклический режим синхронизации (изменение конфигурации требует рестарта)",
-			phaseAttr(stagePrepare), slog.String("interval", interval.String()))
-	} else {
-		log.Info("одиночный цикл синхронизации", phaseAttr(stagePrepare))
+	rep, err := RunCycle(ctx, cfg, log)
+	if rep == nil {
+		return exitFailed, err
 	}
-
-	last := exitSuccess
-	for {
-		rep, err := RunCycle(ctx, cfg, log)
-		if rep != nil {
-			last = rep.ExitCode()
-		}
-		if err != nil {
-			if ctx.Err() != nil {
-				// Прерывание по сигналу: выполненные операции сохранены (§3.4),
-				// код — последнего завершённого (пусть и частичного) цикла.
-				log.Info("синхронизация остановлена по сигналу", phaseAttr(stageInterrupt))
-				return last, nil
-			}
-			log.Error("цикл завершился критической ошибкой", phaseAttr(stageReport), slog.Any("error", err))
-			return last, err
-		}
-		if interval <= 0 {
-			return last, nil
-		}
-		ticker := time.NewTicker(interval)
-		select {
-		case <-ctx.Done():
-			ticker.Stop()
+	code := rep.ExitCode()
+	if err != nil {
+		if ctx.Err() != nil {
+			// Прерывание по сигналу: выполненные операции сохранены (§3.4).
 			log.Info("синхронизация остановлена по сигналу", phaseAttr(stageInterrupt))
-			return last, nil
-		case <-ticker.C:
-			ticker.Stop()
+			return code, nil
 		}
+		log.Error("цикл завершился критической ошибкой", phaseAttr(stageReport), slog.Any("error", err))
+		return code, err
 	}
-}
-
-// resolveInterval: CLI --interval > schedule конфигурации > один цикл (0).
-func resolveInterval(o Options, cfg *config.SyncConfig) time.Duration {
-	if o.Interval > 0 {
-		return o.Interval
-	}
-	if d, ok := cfg.Interval(); ok {
-		return d
-	}
-	return 0
+	return code, nil
 }
 
 // RunCycle — один цикл синхронизации (§5). Выделен отдельно для

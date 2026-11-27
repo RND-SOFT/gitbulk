@@ -16,7 +16,6 @@ import (
 type SyncConfig struct {
 	Local    LocalConfig `yaml:"local"`     // путь к постоянному локальному репозиторию
 	Remotes  []Remote    `yaml:"remotes"`   // произвольное число remote
-	Schedule string      `yaml:"schedule"`  // период запуска, например "1h"; опционально
 	LogLevel string      `yaml:"log_level"` // опционально: debug/info/warn/error
 	Timeout  string      `yaml:"timeout"`   // опционально: таймаут сетевых git-команд
 }
@@ -79,15 +78,6 @@ func (c *SyncConfig) Validate() error {
 		}
 	}
 
-	if c.Schedule != "" {
-		d, err := time.ParseDuration(c.Schedule)
-		if err != nil {
-			return fmt.Errorf("schedule: некорректный период %q (пример: 1h, 30m)", c.Schedule)
-		}
-		if d <= 0 {
-			return fmt.Errorf("schedule: период должен быть положительным, получено %q", c.Schedule)
-		}
-	}
 	if c.Timeout != "" {
 		d, err := time.ParseDuration(c.Timeout)
 		if err != nil {
@@ -120,19 +110,6 @@ func validateRemoteName(name string) error {
 		return fmt.Errorf("name: недопустимое имя %q (зарезервированный ref-компонент)", name)
 	}
 	return nil
-}
-
-// Interval возвращает период из Schedule.
-// ok=false, если schedule не задан (или не разбирается — корректность проверяет Validate).
-func (c *SyncConfig) Interval() (time.Duration, bool) {
-	if c.Schedule == "" {
-		return 0, false
-	}
-	d, err := time.ParseDuration(c.Schedule)
-	if err != nil || d <= 0 {
-		return 0, false
-	}
-	return d, true
 }
 
 // TimeoutDuration возвращает таймаут сетевых git-команд из Timeout,

@@ -18,7 +18,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/RnD-Soft/gitbulk/internal/logging"
 )
@@ -46,12 +45,8 @@ type MirrorOptions struct {
 }
 
 // SyncOptions — параметры режима синхронизации (gitbulk.sync.yml).
-//
-// Interval: >0 — цикл с фиксированным интервалом; 0 — интервал берётся
-// из schedule конфигурации; нигде не задан — выполняется один цикл.
 type SyncOptions struct {
 	ConfigPath string
-	Interval   time.Duration
 	LogLevel   slog.Level
 }
 

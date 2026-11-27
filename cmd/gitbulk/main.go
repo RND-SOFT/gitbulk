@@ -40,10 +40,10 @@ func syncRunner(ctx context.Context, cfg *config.SyncConfig, log *slog.Logger) (
 	return report.ExitCode(), nil
 }
 
-// runSync выполняет режим синхронизации по спецификации (gitbulk.sync.yml).
+// runSync выполняет режим синхронизации по спецификации (gitbulk.sync.yml):
+// один цикл и выход; периодический запуск — снаружи (cron).
 func runSync(ctx context.Context, o cli.SyncOptions) (int, error) {
 	return syncengine.Run(ctx, o.ConfigPath, syncengine.Options{
 		LogLevel: o.LogLevel,
-		Interval: o.Interval,
 	})
 }
