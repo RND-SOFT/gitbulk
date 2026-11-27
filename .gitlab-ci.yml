@@ -1,118 +1,151 @@
-variables:
-  IMAGE: harbor.rnds.pro/rnds/gitbulk
-  BASE_IMG: harbor.rnds.pro/dockerhub/library/ruby
-  BASE_TAG: alpine
-  BUILD_TAG: builder
-  COMMIT_SHA: $CI_COMMIT_SHORT_SHA
-  BRANCH_TAG: $CI_COMMIT_REF_SLUG
-  DOCKER_IMAGE: harbor.rnds.pro/dockerhub/library/docker:20.10.23-alpine3.17
+# CI: test → build → upload (вручную) → release (автоматически после upload).
+# Релиз определяется файлом VERSION (не git-тегом): версия читается из
+# internal/version/VERSION и встраивается в бинарник при компиляции через
+# go:embed (гайд guides/VERSIONING.md). Build экспортирует версию в
+# dotenv-артефакт: переменные из script в секцию release: не попадают, а из
+# dotenv — попадают и в script, и в release: (проверено на GitLab 18.11).
+# Ручная джоба upload проверяет, что релиза v<VERSION> ещё нет (есть — ошибка,
+# ничего не загружаем) и заливает бинарники в Generic Package Registry;
+# джоба release стартует автоматически после успеха upload и создаёт GitLab
+# Release: тег v<VERSION> — из ref, если его нет (POST /repository/tags для
+# JOB-TOKEN недоступен — тег создаётся только так); существующий релиз —
+# release-cli валит джобу («already exists») — защита от повторного релиза.
+# Пакеты: повторный PUT того же файла в ту же версию допустим, скачивание
+# отдаёт последний загруженный файл (?select=package_file — «перезапись»).
+# см. docs: user/project/releases + user/packages/generic_packages.
+
+# Релизный процесс живёт в branch-пайплайне: джоба release создаёт тег →
+# это push-событие тега → без этого правила GitLab запускал бы tag-пайплайн
+# (test+build гонялись бы повторно на каждый релиз).
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - when: always
 
 stages:
   - tests
   - build
   - deploy
+  - release
 
-before_script: 
-    - mkdir -p ~/.docker
-    - echo ${DOCKER_AUTH_CONFIG} > ~/.docker/config.json
-
-# PREPARE STAGE
-
-prepare:
-  stage: .pre
-  image: ${DOCKER_IMAGE}
-  interruptible: true
+# Общий контекст Go-джоб: чистый Go без cgo (кросс-платформенность),
+# кэш модулей и сборки внутри проекта.
+.go:
+  image: golang:1.27
   variables:
-    TAG: ${BUILD_TAG}
-  script:
-    - docker-compose build --force-rm --pull
-    - TAG=${COMMIT_SHA} docker-compose build --force-rm
-    - docker-compose push
-    - TAG=${COMMIT_SHA} docker-compose push
-
-# TEST STAGE
-
-.test:
-  image: ${IMAGE}:${BUILD_TAG}
-  stage: tests
-  variables:
-     COMPOSE_PROJECT_NAME: gitbulk_${CI_PIPELINE_ID}_${CI_JOB_ID}
-  script:
-    - echo PREPARE
-    - export TAG=${RUBY_VER}-${BRANCH_TAG}-base
-    - docker-compose build --force-rm --pull
-    - export BASE_IMG=${IMAGE}
-    - export BASE_TAG=${TAG}
-    - echo TEST
-    - export TAG=${RUBY_VER}-${BRANCH_TAG}
-    - docker-compose build --force-rm
-    - docker-compose up --force-recreate -t 1 --remove-orphans -d
-    - docker-compose exec -T builder rspec | tee .coverage
-    - docker-compose exec -T builder cat rspec.xml > rspec-${CASE}.xml
-  after_script:
-    - docker-compose down
-  coverage: '/\(\d+.\d+\%\) covered/'
-  artifacts:
-    reports:
-      junit: rspec*.xml
-    name: "coverage"
-    paths:
-        - .coverage
-
-units:
-  extends: .test
-  parallel:
-    matrix:
-      - RUBY_VER: [2.6-alpine, 3.0-alpine, alpine]
-
-
-build:
-  image: ${IMAGE}:${BUILD_TAG}
-  stage: build
-  variables:
-    BUILDVERSION: ${CI_PIPELINE_ID}
-  script:
-    - gem build `ls | grep gemspec`
+    CGO_ENABLED: "0"
+    GOPATH: "$CI_PROJECT_DIR/.go"
+    GOCACHE: "$CI_PROJECT_DIR/.cache/go-build"
   cache:
+    key: go-modules
     paths:
-      - vendor/bundle
-      - vendor/cache
-  artifacts:
-    name: "gem"
-    paths:
-      - ./*.gem
-  only:
-    - master
+      - .go/pkg/mod/
+      - .cache/go-build/
 
-pushgem:
-  image: ${IMAGE}:${BUILD_TAG}
-  stage: deploy
+# Линтеры и тесты — одной джобой: gofmt, go vet, go test.
+tests:
+  extends: .go
+  stage: tests
   script:
-    - mkdir -p ~/.gem
-    - 'echo ":rubygems_api_key: ${RUBYGEMS_KEY}" > ~/.gem/credentials'
-    - chmod 600 ~/.gem/credentials
-    - export GEMFILE=`ls *.gem | tail -n 1`
-    - gem push $GEMFILE
-  only:
-    - master
+    - go version
+    - test -z "$(gofmt -l cmd internal)" || { echo 'нужно gofmt:'; gofmt -l cmd internal; exit 1; }
+    - go vet ./...
+    - go test -coverprofile=coverage.out ./...
+    - go tool cover -func=coverage.out | tail -1
+  coverage: '/^total:\s+\(statements\)\s+(\d+\.\d+)%/'
+  artifacts:
+    paths:
+      - coverage.out
+    expire_in: 1 week
 
-# # badges:
-# #   image: rnds/ruby:2.5-test
-# #   stage: deploy
-# #   allow_failure: true
-# #   variables:
-# #     BRANCH_LOCK: ci/${CI_PROJECT_NAME}/${CI_COMMIT_REF_SLUG}
-# #     ENV_LOCK: ci/${CI_PROJECT_NAME}/${CI_ENVIRONMENT_SLUG}
-# #     BADGES: https://lysander.rnds.pro/api/v1/badges/lusnoc
-# #   script:
-# #     - bundle audit update
-# #     - bundle audit || true
-# #     - bundle outdated --only-explicit --no-pre --group default || true
-# #     - vulnerable=$(bundle audit | grep "Name:" | sort | uniq | wc -l) || true
-# #     - outdated=$(bundle outdated --only-explicit --no-pre --group default | grep "*" | wc -l) || true
-# #     - curl -X PUT --oauth2-bearer ${BADGE_TOKEN} "${BADGES}_vulnerable.json?badge[message]=$(bundle audit | grep "Name:" | sort | uniq | wc -l)%20gems" || true
-# #     - curl -X PUT --oauth2-bearer ${BADGE_TOKEN} "${BADGES}_outdated.json?badge[message]=$(bundle outdated --only-explicit --no-pre --group default | grep "*" | wc -l)%20gems" || true
-# #     - curl -X PUT --oauth2-bearer ${BADGE_TOKEN} "${BADGES}_quality.json?badge[message]=$(rubycritic -f lint lib | tail -n 1 | cut -d ' ' -f2)%25" || true
-# #     - curl -X PUT --oauth2-bearer ${BADGE_TOKEN} "${BADGES}_coverage.json?badge[message]=$(cat .coverage | ruby -e 'puts /\((\d+.\d+)\%\) covered/.match(STDIN.read)[1]')%25" || true
-# #   only: 
-# #    - master
+# Сборка дистрибутива (Taskfile, задача dist): dist/gitbulk-linux-amd64 +
+# dist/checksums.txt. build.env — dotenv-артефакт: VERSION из файла
+# становится переменной окружения для джоб upload/release (секция release:
+# файлы читать не умеет).
+build:
+  extends: .go
+  stage: build
+  script:
+    # task — исполнитель Taskfile; ставим бинарник в образ джобы, сборка
+    # дистрибутива (задача dist) описана в Taskfile.yml, CI её только вызывает.
+    - curl -sSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
+    - task dist
+    - echo "VERSION=$(cat internal/version/VERSION)" > build.env
+  artifacts:
+    name: "gitbulk-${CI_COMMIT_REF_SLUG}"
+    paths:
+      - dist/
+    expire_in: 1 week
+    reports:
+      dotenv: build.env
+
+upload:
+  stage: deploy
+  image: curlimages/curl:8.9.1
+  when: manual
+  allow_failure: false
+  script:
+    - |
+      set -eu
+      # VERSION — из dotenv-артефакта build; внутри допускаются только
+      # [A-Za-z0-9._-]: VERSION попадает в URL, мусорное значение отвергаем сразу.
+      case "${VERSION}" in ''|*[!A-Za-z0-9._-]*) echo "invalid VERSION: '${VERSION}'"; exit 1;; esac
+      TAG="v${VERSION}"
+      API="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
+      JH="JOB-TOKEN: ${CI_JOB_TOKEN}"
+
+      # Такого релиза быть не должно: 200 => уже существует => ошибка,
+      # ничего не загружаем. (Релиз без тега не существует; тег без релиза —
+      # редкий случай: релиз создастся на существующем теге.)
+      code=$(curl --silent --output /dev/null --write-out '%{http_code}' --header "${JH}" "${API}/releases/${TAG}")
+      if [ "${code}" = "200" ]; then
+        echo "ОШИБКА: release ${TAG} уже существует"
+        exit 1
+      fi
+      if [ "${code}" != "404" ]; then
+        echo "ОШИБКА: GitLab вернул HTTP ${code} при проверке release ${TAG}"
+        exit 1
+      fi
+
+      # Бинарники и чексуммы → Generic Package Registry (JOB-TOKEN).
+      for file in dist/gitbulk-* dist/checksums.txt; do
+        name=$(basename "${file}")
+        echo "uploading ${name}"
+        # select=package_file — «перезапись»: повторная загрузка файла с тем же
+        # именем в ту же версию пакета (например, при перезапуске упавшей джобы)
+        # не падает; скачивание отдаёт последний загруженный файл.
+        curl --silent --show-error --fail-with-body \
+          --header "${JH}" \
+          --upload-file "${file}" \
+          "${API}/packages/generic/gitbulk/${TAG}/${name}?select=package_file"
+      done
+      echo "upload ${TAG}: пакеты загружены"
+
+# GitLab Release: создаётся АВТОМАТИЧЕСКИ после успешного ручного upload —
+# джоба с needs на manual-джобу ждёт её запуска (статус created) и стартует
+# сама после её успеха. Секция release: (release-cli): тег — из ref, если его
+# нет; существующий релиз — джоба падает («already exists»).
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/cli:v1.58.0
+  needs:
+    - upload
+    - build
+  # script ОБЯЗАТЕЛЕН: без него GitLab считает джобу bridge-джобой (child
+  # pipeline) и отвергает ключи image/release («config contains unknown keys»).
+  script:
+    - echo "Creating release v${VERSION}"
+  release:
+    name: "Release v${VERSION}"
+    description: "Gitbulk v${VERSION}. Бинарники — в разделе Assets (generic packages)."
+    tag_name: "v${VERSION}"
+    ref: "${CI_COMMIT_SHA}"
+    assets:
+      links:
+        - name: "gitbulk linux/amd64"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/gitbulk/v${VERSION}/gitbulk-linux-amd64"
+          link_type: other
+        - name: "checksums (sha256)"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/gitbulk/v${VERSION}/checksums.txt"
+          link_type: other
