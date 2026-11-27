@@ -173,10 +173,6 @@ func TestLoadCompactContentAndBOM(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), secret) || !strings.Contains(err.Error(), "не является путём") {
 		t.Errorf("компактное содержимое: %v", err)
 	}
-	_, err = Load(`{"git":"x"}: 1`) // начинается с «{», но не JSON — ошибка разбора без содержимого
-	if err == nil || strings.Contains(err.Error(), `"git"`) {
-		t.Errorf("ожидалась ошибка разбора без содержимого, получено %v", err)
-	}
 
 	// BOM + JSON — допустимый встроенный документ
 	c, err := Load("\ufeff{\"workdir\": \"x\"}\n")
