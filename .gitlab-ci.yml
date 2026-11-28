@@ -48,7 +48,9 @@ build:
     # дистрибутива (задача dist) описана в Taskfile.yml, CI её только вызывает.
     - curl -sSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
     - task dist
-    - echo "VERSION=$(cat internal/version/VERSION)" > build.env
+    # VERSION — корневой симлинк на internal/version/VERSION (гайд
+    # guides/VERSIONING.md §2): именно его читают CI и люди.
+    - echo "VERSION=$(cat VERSION)" > build.env
   artifacts:
     name: "gitbulk-${CI_COMMIT_REF_SLUG}"
     paths:

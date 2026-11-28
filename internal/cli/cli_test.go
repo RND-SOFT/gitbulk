@@ -208,7 +208,7 @@ func TestHelpOutput(t *testing.T) {
 	}
 	help := stdout.String()
 	for _, want := range []string{"version", "GITBULK_CONFIG", "GITBULK_DRYRUN", "LOG_LEVEL", "GITBULK_REPOS",
-		"--config", "--dryrun", "ПРИМЕРЫ", "ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ", "gitbulk.yml", "ошибка использования"} {
+		"--config", "--dryrun", "--version", "ПРИМЕРЫ", "ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ", "gitbulk.yml", "ошибка использования"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("справка не содержит %q:\n%s", want, help)
 		}
@@ -248,6 +248,28 @@ func TestVersionOutput(t *testing.T) {
 		version.GetVersion(), version.GetGitCommit(), version.GetBuildTime())
 	if out != want {
 		t.Errorf("version напечатала %q, ожидалось %q", out, want)
+	}
+}
+
+// TestVersionFlag — флаг --version печатает ту же строку версии, что и
+// подкоманда version (формат гайда VERSIONING §7), завершает запуск с кодом 0
+// и не запускает обход целей: работает даже с не настроенной зависимостью Run.
+func TestVersionFlag(t *testing.T) {
+	stdout, _ := captureOutput(t)
+	if code := Execute([]string{"--version"}, Deps{}); code != 0 {
+		t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
+	}
+	if got, want := stdout.String(), VersionLine()+"\n"; got != want {
+		t.Errorf("--version напечатал %q, ожидалось %q", got, want)
+	}
+
+	captureOutput(t)
+	var c captured
+	if code := Execute([]string{"--version"}, c.deps()); code != 0 {
+		t.Fatalf("код возврата = %d, ожидался 0", code)
+	}
+	if c.called {
+		t.Error("Run не должен вызываться: --version завершает запуск до обхода целей")
 	}
 }
 

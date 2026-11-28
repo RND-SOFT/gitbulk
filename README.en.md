@@ -102,6 +102,7 @@ JSON instead of a path).
 | `--config` | `GITBULK_CONFIG` | path to gitbulk.yml (default `./gitbulk.yml`) or JSON                                     |
 | `--dryrun` | `GITBULK_DRYRUN` | send nothing to remotes (ENV parses leniently: true/yes/y/1/on/t)                         |
 | `--debug`  | `LOG_LEVEL`      | `--debug` — debug logging; `LOG_LEVEL` sets the level: debug, info, warn, error           |
+| `--version`|                  | print the gitbulk version and exit (same output as the `version` command)                |
 |            | `GITBULK_REPOS`  | set by the utility: absolute `workdir` path, for external scripts and hooks               |
 
 Precedence: explicit flag > environment variable > configuration >

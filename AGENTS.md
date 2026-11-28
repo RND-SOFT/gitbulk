@@ -32,6 +32,7 @@ This document provides guidelines for autonomous coding agents working on this r
 ## Правила
 
 - для работы используется `OpenSpec`
+- избегай писать коментарии в коде
 
 ## Важные моменты
 

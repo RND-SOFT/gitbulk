@@ -34,7 +34,8 @@ func setEnvHelp(cmd *cobra.Command, text string) {
 
 // newRootCommand собирает корневую команду. У gitbulk единственный режим
 // работы: обход целей конфигурации (список repositories, даже если там один
-// элемент); подкоманды — только служебные version и help.
+// элемент); подкоманды — только служебные version и help, флаг --version
+// печатает ту же строку версии и завершает запуск.
 func newRootCommand(deps Deps) (*cobra.Command, error) {
 	dryrun, err := envBool("GITBULK_DRYRUN")
 	if err != nil {
@@ -62,6 +63,12 @@ func newRootCommand(deps Deps) (*cobra.Command, error) {
   gitbulk --dryrun                             # ничего не отправлять в remote
   GITBULK_CONFIG='{"repositories": [{"git": "git@br.rnds.pro:ruby/lusnoc.git"}]}' gitbulk`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// Флаг --version (формат guides/VERSIONING.md §7): вывод версии
+			// не требует ни конфигурации, ни обхода целей — до проверки Run.
+			if flagBool(cmd, "version") {
+				fmt.Fprintln(cmd.OutOrStdout(), VersionLine())
+				return nil
+			}
 			if deps.Run == nil {
 				return cliUsageError(errors.New("зависимость Run не настроена"))
 			}
@@ -95,6 +102,8 @@ func newRootCommand(deps Deps) (*cobra.Command, error) {
 		"dry run: ничего не отправлять в remote (ENV: GITBULK_DRYRUN)")
 	root.Flags().Bool("debug", false,
 		"подробное логирование (ENV: LOG_LEVEL=debug)")
+	root.Flags().Bool("version", false,
+		"напечатать версию gitbulk и завершиться")
 	root.Flags().BoolP("help", "h", false, "справка по gitbulk")
 	setEnvHelp(root, envHelp)
 

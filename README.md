@@ -98,6 +98,7 @@ GITBULK_CONFIG='{"repositories": [{"git": "git@github.com:RND-SOFT/gitbulk.git",
 | `--config` | `GITBULK_CONFIG` | путь к gitbulk.yml (по умолчанию `./gitbulk.yml`) или JSON                               |
 | `--dryrun` | `GITBULK_DRYRUN` | ничего не отправлять в remote (ENV — толерантный bool: true/yes/y/1/on/t)                |
 | `--debug`  | `LOG_LEVEL`      | `--debug` — отладочное логирование; `LOG_LEVEL` задаёт уровень: debug, info, warn, error |
+| `--version`|                  | напечатать версию gitbulk и завершиться (вывод — как у команды `version`)                |
 |           | `GITBULK_REPOS`  | выставляется утилитой: абсолютный путь `workdir` — для внешних скриптов и хуков          |
 
 Приоритет: явный флаг > переменная окружения > конфигурация > значение
