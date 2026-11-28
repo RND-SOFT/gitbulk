@@ -1,5 +1,10 @@
 # Gitbulk
 
+<p align="center">
+  <a href="README.en.md">English</a> |
+  <a href="README.md">Русский</a> 
+</p>
+
 Gitbulk — консольная утилита для ДВУСТОРОННЕЙ синхронизации нескольких git-репозиториев:
 новые ветки, коммиты, теги и удаления расходятся по всем remote,
 независимые изменения одной ветки из разных репозиториев объединяются
@@ -99,11 +104,6 @@ GITBULK_CONFIG='{"repositories": [{"git": "git@github.com:RND-SOFT/gitbulk.git",
 по умолчанию. Уровень логирования: `--debug`/`LOG_LEVEL` перекрывает
 `log_level` конфигурации.
 
-`--dryrun`: получение данных (fetch/clone) и локальные операции
-(интеграция, удаление локальной ветки) выполняются, отправка в remote
-(ветки, удаления, теги) — нет. Логи содержат строки `DRYRUN:` вместо
-отправок; код возврата отражает только реальные ошибки.
-
 Коды возврата: 0 — все цели обработаны; 1 — есть цели с ошибками (в том
 числе `PARTIAL_SUCCESS` цикла); 2 — ошибка использования (неизвестный флаг,
 мусорная ENV), конфигурации или окружения (конфиг не читается или невалиден,
@@ -155,6 +155,12 @@ make test           # тесты: go test ./cmd/... ./internal/...
 # или
 go build -o gitbulk ./cmd/gitbulk
 ```
+
+## Зеркала
+
+[![Github](https://lysander.rnds.pro/api/v1/badgen/github/@RND-SOFT/green?icon=git&label=Github)](https://github.com/RND-SOFT/gitbulk)
+[![Gitflic](https://lysander.rnds.pro/api/v1/badgen/github/@RNDSOFT/blue?icon=git&label=Gitflic)](https://gitflic.ru/project/rndsoft/gitbulk)
+[![Gitverse](https://lysander.rnds.pro/api/v1/badgen/github/@RNDSOFT/purple?icon=git&label=Gitverse)](https://gitverse.ru/rndsoft/gitbulk)
 
 ## Документация
 
