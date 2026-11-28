@@ -109,11 +109,6 @@ Precedence: explicit flag > environment variable > configuration >
 default value. Logging: `--debug`/`LOG_LEVEL` overrides the
 configuration's `log_level`.
 
-Logs are colored when the output goes to a terminal (TTY): target start —
-brown, summaries (report) — bright green, errors — red, `[цель=…]`
-attributes — dark gray. `NO_COLOR=1` disables color; output redirected
-to a file or pipe stays monochrome.
-
 Exit codes: 0 — all targets processed; 1 — some targets have errors
 (including a cycle ending in `PARTIAL_SUCCESS`); 2 — usage error (unknown flag,
 malformed ENV), or a configuration/environment error (config unreadable
