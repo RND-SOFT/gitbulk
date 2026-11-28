@@ -59,11 +59,14 @@ This document provides guidelines for autonomous coding agents working on this r
 ## Руководства и спецификации
 
 - `README.md` - Общее описание целей и задач для данного проекта и правила использования.
-- `PROJECT.md` - функциональная спецификация (источник требований).
-- `ruby/*` - прошлая версия, реализованная на ruby - справочный материал; актуальные CLI, ENV и формат конфигурации описаны в `README.md`
+- `IDEA.md` - краткая спецификация.
 
 
 ## Technology Stack
 
 - **Language**: Go 1.27+
 - **Database**: No database
+
+## Required Tools
+
+- **Git** >= 2.38

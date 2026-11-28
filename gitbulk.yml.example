@@ -6,29 +6,21 @@
 # (конфигурация в виде JSON в переменной окружения).
 #
 # Режим цели (twoway):
-#   true  — полноценная интеграция: репозиторий "git" и все mirrors
-#           равноправны, изменения объединяются, ведётся baseline;
-#   false — bare-клон "git" в workdir и push его веток и тегов в mirrors.
+#   true  — полноценная интеграция: репозиторий "git" и все mirrors равноправны, изменения объединяются, ведётся baseline;
+#   false — bare-клон "git" в workdir и push его веток и тегов в mirrors - в одну сторону
 #
-# Каталог цели в workdir — каноническое имя из "git:" (нижний регистр, без
-# протокола и расширения, не-буквы/цифры -> "_"):
-#   git@br.rnds.pro:ruby/lusnoc.git      -> repos/br_rnds_pro_ruby_lusnoc
-#   https://gitverse.ru/rndsoft/lusnoc   -> repos/gitverse_ru_rndsoft_lusnoc
 
-workdir: repos  # необязательное, если не задано, по умолчанию значение "repos"
-twoway: true    # необязательное. по умолчанию true. Это значение применяется ко всем целям в "repositories"
-log_level: info # уровень логирования: debug, info(default), warn, error; опционально;
-timeout: 1m     # таймаут сетевых git-команд, опционально (default 15m)
-
-repositories:
-  - git: git@br.rnds.pro:ruby/lusnoc.git      # базовый репозиторий для случая twoway=false
-    twoway: false # необязательно, если не задано используется twoway верхнего уровня
+workdir: repos       # каталог интеграционных репозиториев. необязательное, по умолчанию "repos" 
+twoway: true         # режим по умолчанию для всех целей. необязательное, по умолчанию true
+log_level: info      # debug, info (по умолчанию), warn, error
+timeout: 1m          # таймаут сетевых git-команд, по умолчанию 15m
+repositories:        # цели синхронизации — всегда список, даже из одного элемента
+  - git: https://br.rnds.pro/ruby/gitbulk.git # адрес репозитория
+    twoway: false    # режим данной цели; иначе — `twoway` верхнего уровня  
     mirrors:
-      - git@gitflic.ru:rndsoft/lusnoc.git
-      - git@github.com:RND-SOFT/lusnoc.git
-      - git@gitverse.ru:rndsoft/lusnoc.git
-
-  - git: git@br.rnds.pro:ruby/worker_killer.git # если для данной цели twoway=true то репозиторий в "git:" рассматривается вместе/одинаково со всеми mirrors
+      - git@github.com:RND-SOFT/gitbulk.git
+      - git@gitflic.ru:rndsoft/gitbulk.git
+      - git@gitverse.ru:rndsoft/gitbulk.git
+  - git: git@br.rnds.pro:ruby/worker_killer.git
     mirrors:
       - git@gitflic.ru:rndsoft/worker-killer.git
-      - git@github.com:RND-SOFT/worker_killer.git

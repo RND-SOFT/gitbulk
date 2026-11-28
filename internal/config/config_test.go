@@ -609,8 +609,8 @@ func TestExampleFile(t *testing.T) {
 	if !second.TwoWayEnabled(c.TwoWayEnabled()) || second.TwoWay != nil || len(second.Mirrors) == 0 {
 		t.Errorf("вторая цель example: twoway задан=%v, зеркал %d", second.TwoWay != nil, len(second.Mirrors))
 	}
-	// каноническое имя каталога — пример из требований
-	if got, want := first.Name(), "br_rnds_pro_ruby_lusnoc"; got != want {
+	// каноническое имя каталога — из адреса первой цели example
+	if got, want := first.Name(), "br_rnds_pro_ruby_gitbulk"; got != want {
 		t.Errorf("Name() первой цели = %q, ожидалось %q", got, want)
 	}
 	// имена remote цели (git + mirrors) — допустимые ref-компоненты,
