@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/RnD-Soft/gitbulk/internal/gitapi"
+	"github.com/RnD-Soft/gitbulk/internal/logging"
 )
 
 // Коды возврата цикла (§19).
@@ -222,7 +223,7 @@ func (c *cycle) interrupt(err error) {
 			Stage:   stageInterrupt,
 			Message: "цикл прерван сигналом остановки: выполненные операции сохранены, остальные будут повторены при следующем запуске",
 		})
-		c.log.Warn("цикл прерван", phaseAttr(stageInterrupt), slog.Any("error", err))
+		c.log.Warn("цикл прерван", phaseAttr(stageInterrupt), slog.Any("error", err), logging.MarkError())
 	}
 }
 
@@ -250,7 +251,8 @@ func (c *cycle) addIssue(iss Issue) {
 	// §3.4: повторная попытка всех незавершённых операций — следующий запуск.
 	iss.WillRetry = true
 	c.rep.Issues = append(c.rep.Issues, iss)
-	c.log.Warn("проблема синхронизации: "+iss.Message, logAttrs(iss.Stage, iss.Remote, iss.Branch, iss.Tag)...)
+	c.log.Warn("проблема синхронизации: "+iss.Message,
+		append(logAttrs(iss.Stage, iss.Remote, iss.Branch, iss.Tag), logging.MarkError())...)
 }
 
 // dryRunSkip — dry run (Config.DryRun): отправка в remote (push, удаление
