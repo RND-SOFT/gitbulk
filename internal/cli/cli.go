@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 
 	"github.com/RnD-Soft/gitbulk/internal/logging"
@@ -78,6 +79,13 @@ func depsResult(code int, err error) error {
 	return &codedError{code: code, err: err}
 }
 
+// hasNoColorFlag — предпросмотр аргументов до разбора cobra: собственные
+// сообщения CLI (например, ошибка разбора командной строки) тоже
+// подчиняются --no-color, хотя сам флаг разбирается позже.
+func hasNoColorFlag(args []string) bool {
+	return slices.Contains(args, "--no-color")
+}
+
 // Execute разбирает аргументы и выполняет команду. Возвращает код возврата:
 // 0 — успех; 1 — ошибка выполнения; 2 — ошибка использования
 // (неизвестная команда/флаг, мусорный ENV).
@@ -86,7 +94,7 @@ func depsResult(code int, err error) error {
 // в Deps-функцию. Graceful-остановка текущей цели — ответственность
 // реализации Run; CLI лишь даёт механизм отмены.
 func Execute(args []string, deps Deps) int {
-	log := logging.New("info", Stderr) // лог для сообщений самого CLI
+	log := logging.New("info", Stderr, hasNoColorFlag(args)) // лог для сообщений самого CLI
 
 	root, err := newRootCommand(deps)
 	if err != nil {

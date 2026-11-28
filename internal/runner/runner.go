@@ -48,6 +48,9 @@ type Options struct {
 	// задан — info.
 	LogLevel         slog.Level
 	LogLevelExplicit bool
+	// NoColor — выключить ANSI-цвета логов (опция --no-color);
+	// по умолчанию цвет включён всегда.
+	NoColor bool
 }
 
 // Engine — движок twoway-цели: один цикл синхронизации. Возвращает отчёт
@@ -70,7 +73,7 @@ func run(ctx context.Context, o Options, engine Engine, out io.Writer) (int, err
 	if engine == nil {
 		engine = syncengine.RunCycle
 	}
-	log := logging.New(o.LogLevel.String(), out)
+	log := logging.New(o.LogLevel.String(), out, o.NoColor)
 
 	// Конфигурация. Ошибка чтения/разбора/валидации — код 2: это ошибка
 	// окружения, обрабатывать цели нечего.
@@ -88,7 +91,7 @@ func run(ctx context.Context, o Options, engine Engine, out io.Writer) (int, err
 	// log_level конфигурации применяется, если уровень не задан явно
 	// флагом --debug или ENV LOG_LEVEL.
 	if !o.LogLevelExplicit && cfg.LogLevel != "" {
-		log = logging.New(cfg.LogLevel, out)
+		log = logging.New(cfg.LogLevel, out, o.NoColor)
 	}
 	// Неизвестные поля игнорируются, но опечатка («repository» вместо
 	// «repositories») не должна остаться незамеченной: иначе запуск молча

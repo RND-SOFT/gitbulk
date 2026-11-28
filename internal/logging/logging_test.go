@@ -3,7 +3,6 @@ package logging
 import (
 	"bytes"
 	"log/slog"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -49,7 +48,7 @@ func TestParseLevel(t *testing.T) {
 // время UTC конвертируется в MSK (12:04:05.123 UTC → 15:04:05.123 MSK).
 func TestHandlerFormat(t *testing.T) {
 	var buf bytes.Buffer
-	h := newHandler(slog.LevelInfo, &buf)
+	h := newHandler(slog.LevelInfo, &buf, true)
 	h.clock = func() time.Time {
 		return time.Date(2026, 11, 27, 12, 4, 5, 123000000, time.UTC)
 	}
@@ -64,7 +63,7 @@ func TestHandlerFormat(t *testing.T) {
 
 func TestHandlerLevelFilter(t *testing.T) {
 	var buf bytes.Buffer
-	h := newHandler(slog.LevelInfo, &buf)
+	h := newHandler(slog.LevelInfo, &buf, true)
 	log := slog.New(h)
 	log.Debug("не должно печататься")
 	log.Info("печатается")
@@ -80,7 +79,7 @@ func TestHandlerLevelFilter(t *testing.T) {
 
 func TestHandlerQuoting(t *testing.T) {
 	var buf bytes.Buffer
-	h := newHandler(slog.LevelInfo, &buf)
+	h := newHandler(slog.LevelInfo, &buf, true)
 	h.clock = func() time.Time { return time.Unix(0, 0) }
 	log := slog.New(h)
 	log.Warn("двойное [скобки] в сообщении", "msg", "два слова", "plain", "github")
@@ -100,7 +99,7 @@ func TestHandlerQuoting(t *testing.T) {
 
 func TestWithAttrs(t *testing.T) {
 	var buf bytes.Buffer
-	h := newHandler(slog.LevelDebug, &buf)
+	h := newHandler(slog.LevelDebug, &buf, true)
 	h.clock = func() time.Time { return time.Unix(0, 0) }
 	log := slog.New(h).With(slog.String("remote", "gitlab"))
 	log.Info("push", slog.String("branch", "main"))
@@ -115,7 +114,7 @@ func TestWithAttrs(t *testing.T) {
 // строка остаётся в каноническом формате, маркер исчезает.
 func TestHandlerMarkerWithoutColors(t *testing.T) {
 	var buf bytes.Buffer
-	h := newHandler(slog.LevelInfo, &buf)
+	h := newHandler(slog.LevelInfo, &buf, true)
 	h.clock = func() time.Time {
 		return time.Date(2026, 11, 27, 12, 4, 5, 123000000, time.UTC)
 	}
@@ -132,8 +131,7 @@ func TestHandlerMarkerWithoutColors(t *testing.T) {
 // всегда красная.
 func TestHandlerErrorBeatsMarker(t *testing.T) {
 	var buf bytes.Buffer
-	h := newHandler(slog.LevelInfo, &buf)
-	h.colors = true
+	h := newHandler(slog.LevelInfo, &buf, false)
 	h.clock = func() time.Time { return time.Unix(0, 0) }
 	log := slog.New(h)
 	log.Error("провал", MarkTarget())
@@ -146,7 +144,7 @@ func TestHandlerErrorBeatsMarker(t *testing.T) {
 
 func TestNewInvalidLevelDefaultsInfo(t *testing.T) {
 	var buf bytes.Buffer
-	log := New("мусор", &buf)
+	log := New("мусор", &buf, true)
 	log.Debug("не печатается")
 	log.Info("печатается")
 	if !strings.Contains(buf.String(), "INFO") {
@@ -154,13 +152,12 @@ func TestNewInvalidLevelDefaultsInfo(t *testing.T) {
 	}
 }
 
-// TestHandlerColors — раскраска при включённых цветах: маркеры Target/Report
-// красят сообщение, ошибки (ERROR и MarkError) — всю строку после времени,
+// TestHandlerColors — раскраска по умолчанию: маркеры Target/Report красят
+// сообщение, ошибки (ERROR и MarkError) — всю строку после времени,
 // атрибуты — тёмно-серые; маркер из вывода исчезает.
 func TestHandlerColors(t *testing.T) {
 	var buf bytes.Buffer
-	h := newHandler(slog.LevelInfo, &buf)
-	h.colors = true
+	h := newHandler(slog.LevelInfo, &buf, false)
 	h.clock = func() time.Time { return time.Unix(0, 0) }
 	log := slog.New(h)
 
@@ -192,8 +189,7 @@ func TestHandlerColors(t *testing.T) {
 // TestHandlerColorsNoMarkerLeak — маркер цвета не попадает в вывод атрибутов.
 func TestHandlerColorsNoMarkerLeak(t *testing.T) {
 	var buf bytes.Buffer
-	h := newHandler(slog.LevelInfo, &buf)
-	h.colors = true
+	h := newHandler(slog.LevelInfo, &buf, false)
 	h.clock = func() time.Time { return time.Unix(0, 0) }
 	log := slog.New(h).With(MarkReport())
 
@@ -207,28 +203,15 @@ func TestHandlerColorsNoMarkerLeak(t *testing.T) {
 	}
 }
 
-// TestColorsEnabledNonTTY — буфер не является TTY: цвета выключены.
-func TestColorsEnabledNonTTY(t *testing.T) {
+// TestHandlerColorsToggle — цвет включён по умолчанию всегда (независимо
+// от writer) и выключается только noColor (опция --no-color).
+func TestHandlerColorsToggle(t *testing.T) {
 	var buf bytes.Buffer
-	if colorsEnabled(&buf) {
-		t.Error("colorsEnabled должен быть false для не-TTY writer")
+	if !newHandler(slog.LevelInfo, &buf, false).colors {
+		t.Error("по умолчанию цвет должен быть включён всегда")
 	}
-	if colorsEnabled(nil) {
-		t.Error("colorsEnabled должен быть false для nil")
-	}
-}
-
-// TestColorsEnabledNoColor — NO_COLOR отключает цвет даже для TTY-подобного
-// файла (/dev/null — char device).
-func TestColorsEnabledNoColor(t *testing.T) {
-	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		t.Skipf("нет доступа к %s: %v", os.DevNull, err)
-	}
-	t.Cleanup(func() { devNull.Close() })
-	t.Setenv("NO_COLOR", "1")
-	if colorsEnabled(devNull) {
-		t.Error("NO_COLOR должен отключать цвет")
+	if newHandler(slog.LevelInfo, &buf, true).colors {
+		t.Error("noColor должен выключать цвет")
 	}
 }
 
@@ -237,7 +220,7 @@ func TestColorsEnabledNoColor(t *testing.T) {
 func TestNewOutputFormatAndMSK(t *testing.T) {
 	var buf bytes.Buffer
 	before := time.Now().In(MSK)
-	log := New("debug", &buf)
+	log := New("debug", &buf, true)
 	log.Info("проверка", "phase", "run")
 	after := time.Now().In(MSK)
 

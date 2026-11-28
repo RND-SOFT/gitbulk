@@ -58,6 +58,9 @@ func TestDefaults(t *testing.T) {
 	if c.got.LogLevel != slog.LevelInfo || c.got.LogLevelExplicit {
 		t.Errorf("LogLevel должен быть info и не явным (берётся из конфигурации): %+v", c.got)
 	}
+	if c.got.NoColor {
+		t.Errorf("NoColor должен быть false по умолчанию: %+v", c.got)
+	}
 }
 
 // TestEnvAndFlagPrecedence — явный флаг сильнее ENV; незаданный флаг
@@ -84,6 +87,18 @@ func TestEnvAndFlagPrecedence(t *testing.T) {
 	}
 	if c.got.Config != "/from-env.yml" {
 		t.Errorf("Config = %q, ожидался /from-env.yml из ENV", c.got.Config)
+	}
+}
+
+// TestNoColorFlag — флаг --no-color пробрасывается в runner.Options.
+func TestNoColorFlag(t *testing.T) {
+	captureOutput(t)
+	var c captured
+	if code := Execute([]string{"--no-color"}, c.deps()); code != 0 {
+		t.Fatalf("код возврата = %d, ожидался 0 (stderr: %s)", code, Stderr)
+	}
+	if !c.got.NoColor {
+		t.Errorf("NoColor = false, ожидался true для --no-color")
 	}
 }
 

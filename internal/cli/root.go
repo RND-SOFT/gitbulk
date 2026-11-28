@@ -81,6 +81,7 @@ func newRootCommand(deps Deps) (*cobra.Command, error) {
 				DryRun:           flagBool(cmd, "dryrun"),
 				LogLevel:         level,
 				LogLevelExplicit: explicit,
+				NoColor:          flagBool(cmd, "no-color"),
 			})
 			return depsResult(code, err)
 		},
@@ -104,6 +105,8 @@ func newRootCommand(deps Deps) (*cobra.Command, error) {
 		"подробное логирование (ENV: LOG_LEVEL=debug)")
 	root.Flags().Bool("version", false,
 		"напечатать версию gitbulk и завершиться")
+	root.Flags().Bool("no-color", false,
+		"отключить цвет логов")
 	root.Flags().BoolP("help", "h", false, "справка по gitbulk")
 	setEnvHelp(root, envHelp)
 

@@ -9,7 +9,7 @@
 //   - атрибуты печатаются компактно: [ключ=значение другой_ключ=значение];
 //     поля remote/branch/tag/phase добавляются на местах вызова через slog.Attr;
 //   - уровень задаётся строкой (debug/info/warn/error), пустая строка = info;
-//   - цвет включается только для TTY (отключается NO_COLOR): атрибуты —
+//   - цвет включён всегда и выключается опцией --no-color: атрибуты —
 //     тёмно-серые, ошибки — красные, MarkTarget/MarkReport — коричневый
 //     и ярко-зелёный.
 package logging
@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -101,45 +100,32 @@ func ParseLevel(s string) (slog.Level, error) {
 // New создаёт логгер с уровнем level и выводом в w.
 // Некорректное имя уровня трактуется как info: сам логгер не должен
 // рушить запуск из-за мусорного значения (значение ENV).
-func New(level string, w io.Writer) *slog.Logger {
+// New создаёт логгер с уровнем level и выводом в w.
+// Некорректное имя уровня трактуется как info: сам логгер не должен
+// рушить запуск из-за мусорного значения (значение ENV).
+// noColor (опция --no-color) выключает ANSI-цвета; по умолчанию цвет
+// включён всегда.
+func New(level string, w io.Writer, noColor bool) *slog.Logger {
 	lvl, err := ParseLevel(level)
 	if err != nil {
 		lvl = slog.LevelInfo
 	}
-	return slog.New(newHandler(lvl, w))
+	return slog.New(newHandler(lvl, w, noColor))
 }
 
 // handler — минимальный кастомный обработчик slog: время в MSK,
-// компактные атрибуты [k=v], ANSI-цвета для TTY.
+// компактные атрибуты [k=v], ANSI-цвета.
 type handler struct {
 	level  slog.Leveler
 	out    io.Writer
 	prefix []string         // атрибуты, добавленные через WithAttrs
 	groups []string         // префиксы групп: g1.g2.ключ
 	clock  func() time.Time // источник времени; подменяется в тестах
-	colors bool             // ANSI-цвета; включаются только для TTY
+	colors bool             // ANSI-цвета; выключены опцией --no-color
 }
 
-func newHandler(level slog.Leveler, w io.Writer) *handler {
-	return &handler{level: level, out: w, clock: time.Now, colors: colorsEnabled(w)}
-}
-
-// colorsEnabled — ANSI-цвета только для интерактивного вывода: writer —
-// TTY и NO_COLOR не задан (https://no-color.org). Перенаправление в файл
-// или пайп оставляет лог монохромным.
-func colorsEnabled(w io.Writer) bool {
-	if os.Getenv("NO_COLOR") != "" {
-		return false
-	}
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	st, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return st.Mode()&os.ModeCharDevice != 0
+func newHandler(level slog.Leveler, w io.Writer, noColor bool) *handler {
+	return &handler{level: level, out: w, clock: time.Now, colors: !noColor}
 }
 
 // Enabled реализует slog.Handler.

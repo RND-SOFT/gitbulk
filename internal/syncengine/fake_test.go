@@ -374,7 +374,7 @@ func (f *fakeRepo) headUpdates() []gitapi.RefUpdate {
 
 // ---- общие утилиты тестов ----
 
-func testLogger() *slog.Logger { return logging.New("error", discardWriter{}) }
+func testLogger() *slog.Logger { return logging.New("error", discardWriter{}, false) }
 
 type discardWriter struct{}
 

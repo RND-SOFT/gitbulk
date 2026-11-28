@@ -103,6 +103,7 @@ JSON instead of a path).
 | `--dryrun` | `GITBULK_DRYRUN` | send nothing to remotes (ENV parses leniently: true/yes/y/1/on/t)                         |
 | `--debug`  | `LOG_LEVEL`      | `--debug` — debug logging; `LOG_LEVEL` sets the level: debug, info, warn, error           |
 | `--version`|                  | print the gitbulk version and exit (same output as the `version` command)                |
+| `--no-color`|                 | disable log colors                                                                       |
 |            | `GITBULK_REPOS`  | set by the utility: absolute `workdir` path, for external scripts and hooks               |
 
 Precedence: explicit flag > environment variable > configuration >
