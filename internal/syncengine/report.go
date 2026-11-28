@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/RnD-Soft/gitbulk/internal/logging"
 )
 
 // Status — итоговый статус запуска (§19): SUCCESS / PARTIAL_SUCCESS / FAILED.
@@ -184,8 +186,13 @@ func (c *cycle) logSummary() {
 	rep := c.rep
 	cnt := rep.Counts
 	log := c.log
+	summary := logging.MarkReport()
+	if rep.Status != StatusSuccess {
+		summary = logging.MarkError()
+	}
 	log.Info("итог цикла: "+string(rep.Status),
 		phaseAttr(stageReport),
+		summary,
 		slog.String("длительность", rep.FinishedAt.Sub(rep.StartedAt).Round(time.Millisecond).String()))
 	if rep.DryRun {
 		log.Info("dry run: отправка в remote не выполнялась", phaseAttr(stageReport))
@@ -226,7 +233,7 @@ func (c *cycle) logSummary() {
 			retry = "да"
 		}
 		log.Warn("проблема: "+iss.Message+" ("+strings.Join(parts, " ")+"; повторная попытка в следующем запуске: "+retry+")",
-			phaseAttr(stageReport))
+			phaseAttr(stageReport), logging.MarkError())
 	}
 }
 

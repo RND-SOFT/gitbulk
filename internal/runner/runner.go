@@ -112,7 +112,7 @@ func run(ctx context.Context, o Options, engine Engine, out io.Writer) (int, err
 	// могут на него опираться.
 	if err := os.Setenv("GITBULK_REPOS", workdir); err != nil {
 		// Не фатально: переменная нужна внешним скриптам.
-		log.Warn("Не удалось выставить GITBULK_REPOS", slog.Any("error", err))
+		log.Warn("Не удалось выставить GITBULK_REPOS", slog.Any("error", err), logging.MarkError())
 	}
 	if err := gitapi.CheckGitVersion(); err != nil {
 		log.Error("Ошибка окружения", slog.Any("error", err))
@@ -131,6 +131,7 @@ func run(ctx context.Context, o Options, engine Engine, out io.Writer) (int, err
 		dir := filepath.Join(workdir, name)
 
 		tlog.Info(fmt.Sprintf("Цель %d/%d: %s", i+1, total, gitapi.RedactSecrets(t.Git)),
+			logging.MarkTarget(),
 			slog.String("режим", modeName(twoWay)),
 			slog.String("каталог", dir),
 			slog.Int("зеркала", len(t.Mirrors)))
@@ -144,7 +145,11 @@ func run(ctx context.Context, o Options, engine Engine, out io.Writer) (int, err
 	// Сводка прогона: полный текст ошибок уже напечатан под своей целью,
 	// здесь — только перечень целей с ошибками (по каноническому имени,
 	// как и остальной лог).
-	log.Info(fmt.Sprintf("Итог: целей %d, успешно %d, с ошибками %d", total, total-len(failed), len(failed)))
+	summary := logging.MarkReport()
+	if len(failed) > 0 {
+		summary = logging.MarkError()
+	}
+	log.Info(fmt.Sprintf("Итог: целей %d, успешно %d, с ошибками %d", total, total-len(failed), len(failed)), summary)
 	for _, name := range failed {
 		log.Error("Цель с ошибкой: " + name)
 	}
@@ -262,7 +267,7 @@ func simpleTarget(ctx context.Context, t *config.Target, dir string, cfg *config
 	}
 
 	if len(t.Mirrors) == 0 {
-		tlog.Info("Зеркала не заданы: выполнено только обновление клона")
+		tlog.Info("Зеркала не заданы: выполнено только обновление клона", logging.MarkReport())
 		return nil
 	}
 
@@ -283,7 +288,7 @@ func simpleTarget(ctx context.Context, t *config.Target, dir string, cfg *config
 		tlog.Error(fmt.Sprintf("Итог цели: зеркал %d, ошибок %d", ok, len(errs)))
 		return fmt.Errorf("зеркал обновлено %d из %d: %s", ok, len(t.Mirrors), strings.Join(errs, "; "))
 	}
-	tlog.Info(fmt.Sprintf("Итог цели: зеркал %d, ошибок 0", ok))
+	tlog.Info(fmt.Sprintf("Итог цели: зеркал %d, ошибок 0", ok), logging.MarkReport())
 	return nil
 }
 
